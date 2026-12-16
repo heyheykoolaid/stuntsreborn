@@ -60,7 +60,7 @@ export class UI {
     this.menuStack.pop(); const f = this.menuStack.pop(); (f ?? (() => this.showMain()))();
   }
 
-  setFps(n: number | null) { if (n == null) this.fpsEl.classList.add('hidden'); else { this.fpsEl.classList.remove('hidden'); this.fpsEl.textContent = `${n} fps`; } }
+  setFps(n: string | null) { if (n == null) this.fpsEl.classList.add('hidden'); else { this.fpsEl.classList.remove('hidden'); this.fpsEl.textContent = n; } }
 
   /** In-page confirm (window.confirm is blocked in sandboxed frames). */
   ask(text: string, yes: () => void, yesLabel = 'Yes') {
@@ -275,10 +275,10 @@ export class UI {
         <div class="setGroup"><h4>Audio</h4>${slider('master', 'Master volume')}${slider('music', 'Music')}${slider('sfx', 'Effects')}</div>
         <div class="setGroup"><h4>Video</h4>${toggle('shadows', 'Shadows')}
           <div class="setRow"><span>Quality</span><select data-k="quality" style="background:#121831;color:#fff;border:1px solid var(--line);padding:5px"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Performance</option></select></div>
-          ${toggle('showFps', 'Show FPS')}</div>
+          ${toggle('adaptiveRes', 'Adaptive resolution (keeps frame rate up)')}${toggle('showFps', 'Show FPS')}</div>
         <div class="setGroup"><h4>Gameplay</h4>
           <div class="setRow"><span>Default camera</span><select data-k="camera" style="background:#121831;color:#fff;border:1px solid var(--line);padding:5px">${CAMERA_NAMES.map((n, i) => `<option value="${i}" ${s.camera === i ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-          ${toggle('ghost', 'Show ghost of personal best')}${toggle('cameraShake', 'Camera shake on impacts')}</div>
+          ${toggle('airControl', 'Air control (off = classic 1990 ballistic flight)')}${toggle('ghost', 'Show ghost of personal best')}${toggle('cameraShake', 'Camera shake on impacts')}</div>
         <div class="setGroup"><h4>Controls</h4><div class="keys">
           <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Throttle (in air: nose down)</span>
           <span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake / reverse (in air: nose up)</span>

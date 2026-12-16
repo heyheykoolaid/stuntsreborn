@@ -242,7 +242,14 @@ export class EnvironmentSystem {
 
   // ------------------------------------------------------------ scenery
   private buildScenery(th: Theme, bounds: THREE.Box3, occupied: Set<string>) {
-    this.scenery.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); } });
+    this.scenery.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+        mat.map?.dispose(); mat.emissiveMap?.dispose(); mat.dispose();
+      }
+    });
     this.scenery.clear();
     const rnd = mulberry32(1234 + th.id.length * 77);
     const c = bounds.getCenter(new THREE.Vector3());

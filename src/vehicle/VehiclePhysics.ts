@@ -70,6 +70,8 @@ export class VehiclePhysics {
   offTrack = false;
   onPiece = -1;
   damage = 0;
+  /** false = classic 1990 behaviour: pure ballistic flight, no input or assists in the air. */
+  airControlEnabled = true;
 
   // events consumed by audio/fx each frame
   events = { landing: 0, crash: 0, crashPos: new THREE.Vector3(), scrape: 0, shift: 0 };
@@ -344,7 +346,7 @@ export class VehiclePhysics {
 
     // ------------------------------------------------ air control
     const angLocal = this.angVel.clone().applyQuaternion(_q.copy(q).invert());
-    if (grounded === 0) {
+    if (grounded === 0 && this.airControlEnabled) {
       const ac = def.airControl;
       const pitchIn = ctl.throttle - ctl.brake;
       angLocal.x += pitchIn * ac * dt;
@@ -358,6 +360,8 @@ export class VehiclePhysics {
       }
       angLocal.multiplyScalar(1 - 0.35 * dt);
       angLocal.x = clamp(angLocal.x, -4, 4); angLocal.z = clamp(angLocal.z, -4.5, 4.5); angLocal.y = clamp(angLocal.y, -3, 3);
+    } else if (grounded === 0) {
+      angLocal.multiplyScalar(1 - 0.1 * dt); // classic: momentum only
     } else {
       // damp pitch/roll wobble when on the ground
       angLocal.x *= 1 - Math.min(1, 1.6 * dt);

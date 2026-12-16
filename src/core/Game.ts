@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { EnvironmentSystem, THEMES, trackMaterials } from '../env/Environment';
-import { BuiltTrack, buildTrack } from '../track/TrackBuilder';
+import { BuiltTrack, buildTrack, mergeStatic } from '../track/TrackBuilder';
 import { EnvId, TrackData, medalsFor, trackKey } from '../track/TrackTypes';
 import { pieceOccWorld, Route } from '../track/TrackValidator';
 import { CAREER, CAREER_MAP } from '../track/DefaultTracks';
@@ -82,6 +82,8 @@ export class Game {
   private hudT = 0;
   private time = 0;
   private fpsT = 0; private fpsN = 0; fps = 0;
+  resScale = 1;
+  private resT = 0;
   private lastCountdownShown = -1;
   private scrapeT = 0;
   private garageSpin = 0;
@@ -129,9 +131,11 @@ export class Game {
     Save.saveSettings(s);
     this.audio.setVolumes(s.master, s.music, s.sfx);
     this.env.setShadows(s.shadows, s.quality === 'high' ? 2048 : 1024);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, s.quality === 'high' ? 2 : 1));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, s.quality === 'high' ? 2 : 1) * this.resScale);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.cam.shakeEnabled = s.cameraShake;
+    if (this.car) this.car.airControlEnabled = s.airControl;
+    if (!s.adaptiveRes) this.resScale = 1;
     if (this.ghost) this.ghost.vis.root.visible = s.ghost;
   }
 
@@ -164,6 +168,11 @@ export class Game {
     const theme = THEMES[track.environment] ?? THEMES.classic;
     this.track = track;
     this.built = buildTrack(track, trackMaterials(theme), { shadows: true });
+    // race mode never needs per-piece objects: merge by material for far fewer draw calls
+    const merged = mergeStatic(this.built.group);
+    this.built.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    this.built.group = merged;
+    this.built.pieceGroups = [];
     this.scene.add(this.built.group);
     const occ = new Set<string>();
     track.pieces.forEach((p) => pieceOccWorld(p).forEach((o) => occ.add(`${o.x},${o.z}`)));
@@ -188,6 +197,7 @@ export class Game {
     this.removeCar();
     if (!this.built) return;
     this.car = new VehiclePhysics(def, this.built.collision);
+    this.car.airControlEnabled = this.settings.airControl;
     this.carVis = buildCar(def, paint, wheels);
     this.scene.add(this.carVis.root);
   }
@@ -527,7 +537,11 @@ export class Game {
     this.lastT = now;
     this.time += dt;
     this.fpsT += dt; this.fpsN++;
-    if (this.fpsT > 0.5) { this.fps = Math.round(this.fpsN / this.fpsT); this.fpsT = 0; this.fpsN = 0; this.ui.setFps(this.settings.showFps ? this.fps : null); }
+    if (this.fpsT > 0.5) {
+      this.fps = Math.round(this.fpsN / this.fpsT); this.fpsT = 0; this.fpsN = 0;
+      this.ui.setFps(this.settings.showFps ? `${this.fps} fps · ${Math.round(this.resScale * 100)}% res · ${this.renderer.info.render.calls} calls` : null);
+      this.adaptResolution();
+    }
     const actions = this.input.actions();
     let renderCam: THREE.Camera = this.cam.camera;
 
@@ -544,6 +558,20 @@ export class Game {
       this.env.follow(focus);
     }
     this.renderer.render(this.scene, renderCam);
+  }
+
+  /** Dynamic resolution: trade pixels for frame rate on slower machines. */
+  private adaptResolution() {
+    if (!this.settings.adaptiveRes || this.state === 'editor') return;
+    this.resT += 0.5;
+    if (this.resT < 2) return;
+    let next = this.resScale;
+    if (this.fps < 48 && this.resScale > 0.6) next = Math.max(0.6, this.resScale - 0.1);
+    else if (this.fps > 58 && this.resScale < 1) next = Math.min(1, this.resScale + 0.05);
+    if (next !== this.resScale) {
+      this.resScale = next; this.resT = 0;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.settings.quality === 'high' ? 2 : 1) * this.resScale);
+    }
   }
 
   private stepDemo(dt: number) {

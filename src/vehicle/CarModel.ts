@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { BodyStyle, VehicleDef, WHEEL_STYLES } from './VehicleDefs';
+import { mergeStatic } from '../track/TrackBuilder';
 
 interface Profile { body: [number, number][]; glass: [number, number][]; glassInset: number; bodyInset?: number }
 
@@ -184,6 +185,10 @@ export function buildCar(def: VehicleDef, paintColor?: string, wheelStyle = 'spo
     root.add(pivot);
     wheels.push({ pivot, spin, baseY: pivot.position.y });
   }
+  // merge static parts per material: ~40 meshes → ~10 draw calls per car
+  const mergedBody = mergeStatic(body);
+  body.clear(); body.add(...mergedBody.children);
+  for (const w of wheels) { const m = mergeStatic(w.spin); w.spin.clear(); w.spin.add(...m.children); }
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
   const g = prof.glass;

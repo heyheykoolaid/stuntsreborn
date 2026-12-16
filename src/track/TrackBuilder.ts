@@ -4,6 +4,7 @@
  * centreline frames, so any new parametric piece "just works".
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BARRIER_H, Frame, H, HW, PieceDef, S, SLAB, getPiece } from './PieceLibrary';
 import { PieceInstance, TrackData } from './TrackTypes';
 import { ColAcc, GeoAcc, SURF_ROAD, SURF_SOLID, SURF_STUNT } from './Geo';
@@ -337,4 +338,36 @@ function buildScenery(def: PieceDef, inst: PieceInstance, acc: (k: string) => Ge
       break;
     }
   }
+}
+
+/**
+ * Merge a built track's meshes into one mesh per material (race mode).
+ * Cuts draw calls (and shadow-pass calls) from hundreds to a couple of dozen.
+ * The editor keeps per-piece groups because it needs to pick pieces.
+ */
+export function mergeStatic(group: THREE.Group): THREE.Group {
+  group.updateMatrixWorld(true);
+  const buckets = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; noShadow: boolean }>();
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.index) g.setIndex([...Array(g.getAttribute('position').count).keys()]);
+    const b = buckets.get(m.material) ?? { geos: [], noShadow: !!m.userData.noShadow };
+    b.geos.push(g);
+    buckets.set(m.material, b);
+  });
+  const out = new THREE.Group();
+  out.name = 'track-merged';
+  for (const [mat, b] of buckets) {
+    const merged = mergeGeometries(b.geos, false);
+    b.geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = !b.noShadow; mesh.receiveShadow = true;
+    out.add(mesh);
+  }
+  return out;
 }
