@@ -31,6 +31,7 @@ export interface Route {
   samples: RouteSample[];     // world centreline in driving order
   length: number;
   pieceStartSample: number[]; // per route piece
+  minSpeed: number[];         // per route piece: entry speed the piece needs (0 = none)
 }
 
 export interface Validation {
@@ -203,5 +204,6 @@ function walkRoute(track: TrackData, startIdx: number, ends: WorldEnd[], partner
     const f = fr[Math.floor(fr.length / 2)];
     gates.push({ kind: 'finish', piece: startIdx, pos: f.p.clone(), fwd: f.t.clone(), up: f.u.clone(), right: f.r.clone() });
   }
-  return { pieces: routePieces, circuit, complete, gates, samples, length: dist, pieceStartSample };
+  const minSpeed = routePieces.map((rp) => getPiece(pieces[rp.index].type)?.minSpeed ?? 0);
+  return { pieces: routePieces, circuit, complete, gates, samples, length: dist, pieceStartSample, minSpeed };
 }

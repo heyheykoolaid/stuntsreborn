@@ -168,9 +168,9 @@ export class VehiclePhysics {
     }
 
     // ------------------------------------------------ steering
-    const maxSteer = def.maxSteer / (1 + Math.max(0, Math.abs(fwdSpeed) - 4) * def.steerFalloff);
+    const maxSteer = def.maxSteer / (1 + Math.max(0, Math.abs(fwdSpeed) - 4) * def.steerFalloff * 0.72);
     const target = -ctl.steer * maxSteer;
-    const rate = Math.sign(target - this.steerAngle) === Math.sign(this.steerAngle) || target === 0 ? 4.5 : 3.2;
+    const rate = Math.sign(target - this.steerAngle) === Math.sign(this.steerAngle) || target === 0 ? 7 : 5;
     this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
 
     // ------------------------------------------------ wheels: ray casts
@@ -362,7 +362,7 @@ export class VehiclePhysics {
       // damp pitch/roll wobble when on the ground
       angLocal.x *= 1 - Math.min(1, 1.6 * dt);
       angLocal.z *= 1 - Math.min(1, 2.2 * dt);
-      if (!ctl.handbrake) angLocal.y *= 1 - Math.min(1, 0.6 * dt);
+      if (!ctl.handbrake) angLocal.y *= 1 - Math.min(1, 0.3 * dt);
     }
     this.angVel.copy(angLocal.applyQuaternion(q));
 

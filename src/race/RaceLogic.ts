@@ -109,15 +109,40 @@ export class RaceLogic {
     return ev;
   }
 
+  /** Speed needed for the first stunt within ~160 m ahead of a route piece's start. */
+  speedNeeded(routeIdx: number) {
+    const r = this.route;
+    if (!r.minSpeed) return 0;
+    const d0 = r.samples[r.pieceStartSample[routeIdx]]?.d ?? 0;
+    for (let i = routeIdx; i < r.pieces.length; i++) {
+      const d = (r.samples[r.pieceStartSample[i]]?.d ?? 0) - d0;
+      if (d > 160) break;
+      if (r.minSpeed[i] > 0) {
+        // only when the run-up is (nearly) straight — never fire the car into a corner
+        const a = r.pieceStartSample[routeIdx], b = r.pieceStartSample[i];
+        const t0 = r.samples[a].t;
+        for (let k = a; k <= b; k += 2) {
+          const t = r.samples[k].t;
+          const dot = (t.x * t0.x + t.z * t0.z) / Math.max(1e-6, Math.hypot(t.x, t.z) * Math.hypot(t0.x, t0.z));
+          if (dot < 0.94) return 0;
+        }
+        return r.minSpeed[i] * 1.06;
+      }
+    }
+    return 0;
+  }
+
   /** Respawn at the latest safe point; pressing again quickly steps further back. */
   recover(car: VehiclePhysics, now: number) {
     if (now - this.lastRecoverTime < 2.5) this.recoverChain++; else this.recoverChain = 0;
     this.lastRecoverTime = now;
     const idx = Math.max(0, this.snapshots.length - 1 - this.recoverChain);
     const s = this.snapshots[idx];
-    // a respawn may not undo checkpoints already collected, but never sits ahead of nextGate
-    car.setPose(s.pos, s.quat, s.speed);
+    // run-up help: if a speed-critical stunt is close ahead, respawn carrying enough speed for it
+    const speed = Math.max(s.speed, this.speedNeeded(s.routeIdx));
+    car.setPose(s.pos, s.quat, speed);
     this.prevPos.copy(s.pos);
+    s.speed = Math.max(s.speed, speed);
     // trim later snapshots so the next press goes further back
     return s;
   }

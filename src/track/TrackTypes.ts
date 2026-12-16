@@ -1,6 +1,6 @@
 export const TRACK_VERSION = 1;
 
-export type EnvId = 'classic' | 'facility' | 'desert' | 'alpine' | 'coastal' | 'neon';
+export type EnvId = 'classic' | 'facility' | 'desert' | 'alpine' | 'coastal' | 'industrial' | 'neon';
 
 export interface PieceInstance {
   type: string;

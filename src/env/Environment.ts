@@ -20,7 +20,7 @@ export interface Theme {
   ground: { kind: string; a: string; b: string; scale: number };
   road: T.RoadStyle; stunt: T.RoadStyle;
   barrier: [string, string]; slab: string; support: string;
-  scenery: 'classic' | 'facility' | 'desert' | 'alpine' | 'coastal' | 'neon';
+  scenery: 'classic' | 'facility' | 'desert' | 'alpine' | 'coastal' | 'industrial' | 'neon';
   night?: boolean;
   exposure: number;
   accent: string;
@@ -71,6 +71,15 @@ export const THEMES: Record<EnvId, Theme> = {
     road: { asphalt: '#45464d', line: '#f7f1e6', curbA: '#1f8fb0', curbB: '#f7f1e6', center: '#f7f1e6' },
     stunt: { asphalt: '#3a4253', line: '#f7f1e6', curbA: '#ff8a3d', curbB: '#f7f1e6', center: '#ff8a3d', stunt: true },
     barrier: ['#f7f1e6', '#1f8fb0'], slab: '#d1c6b2', support: '#b8ab95', scenery: 'coastal', exposure: 1.0, accent: '#ff8a3d',
+  },
+  industrial: {
+    id: 'industrial', name: 'Industrial Zone', blurb: 'Cranes, tanks and pipelines under a smoggy sky.',
+    skyTop: '#5d6b78', skyHorizon: '#c9b9a0', skyBottom: '#5a554e', fogNear: 160, fogFar: 1100,
+    sunColor: '#ffd9a8', sunIntensity: 2.3, sunDir: [-0.55, 0.55, 0.45], hemiSky: '#d7d2c8', hemiGround: '#5d5650', hemiIntensity: 1.0,
+    ground: { kind: 'concrete', a: '#6e6a64', b: '#5a5650', scale: 48 },
+    road: { asphalt: '#34363a', line: '#f2c230', curbA: '#f2c230', curbB: '#1d1d1f', center: '#f2c230' },
+    stunt: { asphalt: '#2d3440', line: '#ffffff', curbA: '#ff6a1a', curbB: '#1d1d1f', center: '#ff6a1a', stunt: true },
+    barrier: ['#f2c230', '#1d1d1f'], slab: '#8f8a82', support: '#a0522d', scenery: 'industrial', exposure: 1.0, accent: '#f2c230',
   },
   neon: {
     id: 'neon', name: 'Neon Future', blurb: 'A city of light at the edge of tomorrow.',
@@ -347,6 +356,52 @@ export class EnvironmentSystem {
         const pt: THREE.Matrix4[] = [], pf: THREE.Matrix4[] = [];
         scatter(150, r0 * 0.2, r0 + 200, (x, z) => { const h = 7 + rnd() * 5; pt.push(M(x, 0, z, 1, h, 1)); pf.push(M(x, h, z, 3, 1.5, 3, rnd() * 6)); });
         inst(palm, flat('#7a5a3a'), pt); inst(fronds, flat('#3f8a3a'), pf);
+        break;
+      }
+      case 'industrial': {
+        const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
+        const cyl = new THREE.CylinderGeometry(1, 1, 1, 18); cyl.translate(0, 0.5, 0);
+        // distant smokestacks + slag heaps
+        inst(new THREE.ConeGeometry(1, 1, 6), flat('#4d4842'), ring.map((m) => m.clone().multiply(new THREE.Matrix4().makeScale(1, 0.35, 1))), false);
+        const stacks: THREE.Matrix4[] = [];
+        for (let i = 0; i < 14; i++) { const a = rnd() * Math.PI * 2, rr = r0 + 200 + rnd() * 400; stacks.push(M(c.x + Math.cos(a) * rr, 0, c.z + Math.sin(a) * rr, 5, 70 + rnd() * 60, 5)); }
+        inst(cyl, flat('#8a5a3c', { flatShading: false }), stacks, false);
+        inst(cyl, flat('#d8d2c4', { flatShading: false }), stacks.map((m) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); m.decompose(p, q, sc); return M(p.x, sc.y * 0.82, p.z, 5.2, 6, 5.2); }), false);
+        // warehouses with sawtooth roofs
+        const wh: THREE.Matrix4[] = [], teeth: THREE.Matrix4[] = [];
+        const tooth = new THREE.CylinderGeometry(0.7, 0.7, 1, 3, 1); tooth.rotateZ(Math.PI / 2); tooth.translate(0, 0.35, 0);
+        scatter(22, r0 + 30, r0 + 260, (x, z) => {
+          const w = 26 + rnd() * 20, d = 18 + rnd() * 14, h = 9 + rnd() * 6, ry = Math.round(rnd() * 4) * Math.PI / 2;
+          wh.push(M(x, 0, z, w, h, d, ry));
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+          for (let k = 0; k < 4; k++) { const off = new THREE.Vector3(0, 0, (k - 1.5) * d / 4).applyQuaternion(q); teeth.push(new THREE.Matrix4().compose(new THREE.Vector3(x + off.x, h, z + off.z), q, new THREE.Vector3(w, 4, d / 4))); }
+        }, 3);
+        inst(box, flat('#9a8f80', { flatShading: false }), wh);
+        inst(tooth, flat('#5f6872'), teeth);
+        // tanks
+        const tanks: THREE.Matrix4[] = [];
+        scatter(30, r0 + 20, r0 + 220, (x, z) => { const r = 5 + rnd() * 6; tanks.push(M(x, 0, z, r, 8 + rnd() * 12, r)); }, 2);
+        inst(cyl, flat('#c9c3b6', { flatShading: false, metalness: 0.4, roughness: 0.5 }), tanks);
+        // cranes: mast + jib + counterweight
+        const masts: THREE.Matrix4[] = [], jibs: THREE.Matrix4[] = [];
+        scatter(10, r0 * 0.4, r0 + 160, (x, z) => {
+          const h = 35 + rnd() * 20, ry = rnd() * Math.PI * 2;
+          masts.push(M(x, 0, z, 1.6, h, 1.6));
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+          const off = new THREE.Vector3(9, 0, 0).applyQuaternion(q);
+          jibs.push(new THREE.Matrix4().compose(new THREE.Vector3(x + off.x, h, z + off.z), q, new THREE.Vector3(40, 1.4, 1.4)));
+        }, 1);
+        inst(box, flat('#f2c230'), masts); inst(box, flat('#f2c230'), jibs);
+        // pipelines on trestles
+        const pipes: THREE.Matrix4[] = [], legs: THREE.Matrix4[] = [];
+        const pipe = new THREE.CylinderGeometry(1, 1, 1, 10); pipe.rotateZ(Math.PI / 2);
+        scatter(12, r0 + 15, r0 + 200, (x, z) => {
+          const len = 60 + rnd() * 60, ry = rnd() * Math.PI;
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+          pipes.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 5, z), q, new THREE.Vector3(len, 0.9, 0.9)));
+          for (let k = -2; k <= 2; k++) { const o = new THREE.Vector3(k * len / 5, 0, 0).applyQuaternion(q); legs.push(M(x + o.x, 0, z + o.z, 0.5, 5, 0.5)); }
+        }, 2);
+        inst(pipe, flat('#8c4a2f', { flatShading: false, metalness: 0.5 }), pipes); inst(box, flat('#55524d'), legs);
         break;
       }
       case 'neon': {

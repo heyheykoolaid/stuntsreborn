@@ -55,6 +55,8 @@ export interface PieceDef {
   gate?: 'start' | 'finish' | 'checkpoint';
   deco?: Deco;
   scenery?: boolean;
+  /** Entry speed (m/s) this piece needs; recovery respawns with at least this much when close. */
+  minSpeed?: number;
 }
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -292,6 +294,10 @@ export const PIECES: PieceDef[] = [
   scenery('grandstand', 'Grandstand', 'grandstand', 'Spectator stand'),
   scenery('tower', 'Light Tower', 'tower', 'Floodlight mast'),
 ];
+
+// speed each stunt needs on entry (m/s), used for recovery run-up help
+const MIN_SPEED: Record<string, number> = { jumpS: 29, jumpL: 33, loop: 25, corkscrew: 26, barrel: 25, wallL: 24, wallR: 24 };
+for (const p of PIECES) if (MIN_SPEED[p.id]) p.minSpeed = MIN_SPEED[p.id];
 
 export const PIECE_MAP: Record<string, PieceDef> = Object.fromEntries(PIECES.map((p) => [p.id, p]));
 export const getPiece = (id: string) => PIECE_MAP[id];

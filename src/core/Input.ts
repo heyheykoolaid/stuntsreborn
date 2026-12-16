@@ -74,7 +74,7 @@ export class Input {
     let hb = k.has('Space');
     // keyboard steering is ramped for analog-like feel
     const target = st;
-    const rate = target === 0 ? 7 : Math.sign(target) !== Math.sign(this.steerSmooth) ? 9 : 4.5;
+    const rate = target === 0 ? 9 : Math.sign(target) !== Math.sign(this.steerSmooth) ? 13 : 7.5;
     this.steerSmooth += clamp(target - this.steerSmooth, -rate * dt, rate * dt);
     st = this.steerSmooth;
     const p = this.pad();
