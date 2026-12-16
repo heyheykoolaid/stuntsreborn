@@ -229,7 +229,10 @@ function jump(id: string, name: string, cells: number, zk: number, hk: number, z
   return {
     id, name, category: 'stunts', desc,
     segments: [
-      { fn: (t) => ({ p: v(0, hk * t * t, -S / 2 + t * (zk + S / 2)) }) },
+      // kicker: curved transition, then a straight lip so the car takes off with no pitch spin
+      { fn: (t) => { const L = zk + S / 2, f = 0.55, slope = hk / (L * (1 - f / 2)), z = t * L;
+        const y = z < f * L ? slope * z * z / (2 * f * L) : slope * (f * L / 2 + (z - f * L));
+        return { p: v(0, y, -S / 2 + z) }; } },
       { fn: (t) => ({ p: v(0, hl * (1 - smootherstep(t)), zl + t * (zEnd - zl)) }) },
     ],
     exit: { x: 0, z: cells - 1, dir: 0, dl: 0 },
@@ -280,8 +283,8 @@ export const PIECES: PieceDef[] = [
   loopPiece,
   corkscrew,
   barrelRoll,
-  jump('jumpS', 'Small Jump', 3, 8, 2.0, 30, 2.4, 'Gap jump — ~90 km/h'),
-  jump('jumpL', 'Big Jump', 5, 10, 3.6, 54, 4.0, 'Huge gap — 110+ km/h'),
+  jump('jumpS', 'Small Jump', 3, 8, 2.9, 30, 3.0, 'Gap jump — ~90 km/h'),
+  jump('jumpL', 'Big Jump', 5, 10, 5.2, 54, 5.0, 'Huge gap — 110+ km/h'),
   curve('wallL', 'Wall Ride Left', 2, 1, { bank: 70, adhesive: true, cat: 'stunts', desc: 'Near-vertical banked wall' }),
   curve('wallR', 'Wall Ride Right', 2, -1, { bank: 70, adhesive: true, cat: 'stunts', desc: 'Near-vertical banked wall' }),
   // Structures

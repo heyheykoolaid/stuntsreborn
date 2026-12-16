@@ -24,7 +24,7 @@ export const STUNT_CHALLENGES: StuntChallenge[] = [
   { id: 's7', track: 'c11', name: 'Hang Time', desc: 'Rack up 11 seconds of airtime on Mesa Madness.', goals: [{ kind: 'air', v: 11 }] },
   { id: 's8', track: 'c4', name: 'Upside Down', desc: 'Spend 2.5 s inverted on Alpine Spiral, no recoveries.', goals: [{ kind: 'inverted', v: 2.5 }, { kind: 'clean' }], hint: 'Slower through the rolls means longer upside down — but not too slow.' },
   { id: 's9', track: 'c10', name: 'Full Set', desc: 'Clear all four stunts on Twin Loops under 50 s.', goals: [{ kind: 'allStunts' }, { kind: 'time', v: 50 }] },
-  { id: 's10', track: 'c5', name: 'Gauntlet Master', desc: 'The Neon Gauntlet, clean, under 95 s.', goals: [{ kind: 'clean' }, { kind: 'time', v: 95 }] },
+  { id: 's10', track: 'c5', name: 'Gauntlet Master', desc: 'The Neon Gauntlet, clean, under 70 s.', goals: [{ kind: 'clean' }, { kind: 'time', v: 70 }] },
   { id: 's11', track: 'c12', name: 'Reborn Flawless', desc: 'Every stunt on Reborn, zero recoveries.', goals: [{ kind: 'allStunts' }, { kind: 'clean' }] },
 ];
 

@@ -81,11 +81,11 @@ export function careerTracks(): TrackData[] {
     track('c2', 'Stunt Park', 'facility', c2, [30, 34.5, 42]),
     track('c7', 'Harbour Run', 'coastal', c7, [26.5, 31, 37.5]),
     track('c3', 'Canyon Leap', 'desert', c3, [42.5, 48.5, 59]),
-    track('c8', 'Steel Works', 'industrial', c8, [49, 57, 69]),
+    track('c8', 'Steel Works', 'industrial', c8, [41, 48, 58]),
     track('c4', 'Alpine Spiral', 'alpine', c4, [46, 52.5, 64]),
     track('c9', 'Sunset Cliffs', 'coastal', c9, [25.5, 29.5, 36]),
     track('c10', 'Twin Loops', 'classic', c10, [40.5, 47, 57]),
-    track('c5', 'Neon Gauntlet', 'neon', c5, [64, 74, 90]),
+    track('c5', 'Neon Gauntlet', 'neon', c5, [56, 64, 78]),
     track('c11', 'Mesa Madness', 'desert', c11, [37.5, 44, 53]),
     track('c12', 'Reborn', 'industrial', c12, [48, 55, 67]),
   ];

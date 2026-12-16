@@ -62,14 +62,6 @@ export class Autopilot {
     if (car.grounded > 0 && speed < 1 && out.throttle > 0.5) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt / 2);
     if (this.stuckT > 1.2) { this.reverseT = 1.4; this.stuckT = 0; }
     if (this.reverseT > 0) { this.reverseT -= dt; out.throttle = 0; out.brake = 1; out.steer = -out.steer; }
-    // keep the car level in the air
-    if (car.grounded === 0) {
-      const wl = new THREE.Vector3(0, 1, 0).applyQuaternion(inv);
-      const p = clamp(wl.z * 2.5, -1, 1);
-      out.throttle = Math.max(0, p);
-      out.brake = Math.max(0, -p);
-      out.steer = clamp(-wl.x * 2, -1, 1);
-    }
     return out;
   }
 }

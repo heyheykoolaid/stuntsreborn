@@ -337,11 +337,11 @@ export class UI {
           ${toggle('adaptiveRes', 'Adaptive resolution (keeps frame rate up)')}${toggle('showFps', 'Show FPS')}</div>
         <div class="setGroup"><h4>Gameplay</h4>
           <div class="setRow"><span>Default camera</span><select data-k="camera" style="background:#121831;color:#fff;border:1px solid var(--line);padding:5px">${CAMERA_NAMES.map((n, i) => `<option value="${i}" ${s.camera === i ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-          ${toggle('airControl', 'Air control (off = classic 1990 ballistic flight)')}${toggle('ghost', 'Show ghost of personal best')}${toggle('cameraShake', 'Camera shake on impacts')}</div>
+          ${toggle('ghost', 'Show ghost of personal best')}${toggle('cameraShake', 'Camera shake on impacts')}</div>
         <div class="setGroup"><h4>Controls</h4><div class="keys">
-          <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Throttle (in air: nose down)</span>
-          <span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake / reverse (in air: nose up)</span>
-          <span><kbd>A</kbd> <kbd>D</kbd></span><span>Steer (in air: roll)</span>
+          <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Throttle</span>
+          <span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake / reverse</span>
+          <span><kbd>A</kbd> <kbd>D</kbd></span><span>Steer</span>
           <span><kbd>Space</kbd></span><span>Handbrake</span>
           <span><kbd>R</kbd></span><span>Recover (press again to go further back)</span>
           <span><kbd>Backspace</kbd></span><span>Restart run</span>
@@ -398,7 +398,7 @@ export class UI {
       ${(g.profile.helpShown ?? 0) < 3 && s.mode !== 'test' ? `<div class="helpCard" id="hHelp"><b>Controls</b>
         <span><kbd>W</kbd> <kbd>S</kbd></span><span>Throttle · brake/reverse</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Steer</span>
         <span><kbd>Space</kbd></span><span>Handbrake drift</span><span><kbd>R</kbd></span><span>Recover (keeps your run-up speed)</span>
-        <span><kbd>C</kbd></span><span>Camera</span><span>In the air</span><span>W/S pitch · A/D roll</span></div>` : ''}
+        <span><kbd>C</kbd></span><span>Camera</span><span>Jumps</span><span>No air control — line up before take-off</span></div>` : ''}
       <div class="warn hidden" id="hWarn"></div>`;
     this.hud.classList.remove('hidden');
     if (this.hud.querySelector('#hHelp')) {

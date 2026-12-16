@@ -70,8 +70,6 @@ export class VehiclePhysics {
   offTrack = false;
   onPiece = -1;
   damage = 0;
-  /** false = classic 1990 behaviour: pure ballistic flight, no input or assists in the air. */
-  airControlEnabled = true;
 
   // events consumed by audio/fx each frame
   events = { landing: 0, crash: 0, crashPos: new THREE.Vector3(), scrape: 0, shift: 0 };
@@ -344,24 +342,22 @@ export class VehiclePhysics {
     force.addScaledVector(this.vel, -this.cd * speed);
     if (grounded > 0) force.addScaledVector(up, -Math.min(speed * speed * 0.55, this.mass * 4));
 
-    // ------------------------------------------------ air control
+    // ------------------------------------------------ flight: pure ballistics, as in the 1990 original.
+    // No air control and no auto-levelling — the take-off decides the landing.
     const angLocal = this.angVel.clone().applyQuaternion(_q.copy(q).invert());
-    if (grounded === 0 && this.airControlEnabled) {
-      const ac = def.airControl;
-      const pitchIn = ctl.throttle - ctl.brake;
-      angLocal.x += pitchIn * ac * dt;
-      angLocal.z += ctl.steer * ac * 0.9 * dt;
-      angLocal.y += -ctl.steer * ac * 0.35 * dt;
-      // gentle self-levelling toward the flight direction
-      const st = def.airStability;
-      if (st > 0 && sf === 0) {
-        const lv = new THREE.Vector3().crossVectors(up, Y).applyQuaternion(_q);
-        angLocal.x += lv.x * st * 0.6 * dt; angLocal.z += lv.z * st * 0.6 * dt;
+    if (grounded === 0) {
+      // aerodynamic weathervane: airflow over the long body turns the nose to follow
+      // the flight path (pitch & yaw only). This is physics, not player control.
+      if (speed > 8) {
+        const vl = this.vel.clone().applyQuaternion(_q); // _q = inverse(q) here
+        const pitchErr = Math.atan2(-vl.y, Math.max(1, vl.z)); // +: nose above path → pitch down
+        const yawErr = Math.atan2(vl.x, Math.max(1, vl.z));
+        const k = 0.006 * speed * speed;
+        angLocal.x += clamp(pitchErr, -0.6, 0.6) * k * dt;
+        angLocal.y += clamp(yawErr, -0.6, 0.6) * k * 0.5 * dt;
       }
-      angLocal.multiplyScalar(1 - 0.35 * dt);
-      angLocal.x = clamp(angLocal.x, -4, 4); angLocal.z = clamp(angLocal.z, -4.5, 4.5); angLocal.y = clamp(angLocal.y, -3, 3);
-    } else if (grounded === 0) {
-      angLocal.multiplyScalar(1 - 0.1 * dt); // classic: momentum only
+      angLocal.x *= 1 - Math.min(1, 0.8 * dt);
+      angLocal.multiplyScalar(1 - 0.1 * dt);
     } else {
       // damp pitch/roll wobble when on the ground
       angLocal.x *= 1 - Math.min(1, 1.6 * dt);

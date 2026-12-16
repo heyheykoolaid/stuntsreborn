@@ -139,7 +139,6 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, s.quality === 'high' ? 2 : 1) * this.resScale);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.cam.shakeEnabled = s.cameraShake;
-    if (this.car) this.car.airControlEnabled = s.airControl;
     if (!s.adaptiveRes) this.resScale = 1;
     if (this.ghost) this.ghost.vis.root.visible = s.ghost;
   }
@@ -202,7 +201,6 @@ export class Game {
     this.removeCar();
     if (!this.built) return;
     this.car = new VehiclePhysics(def, this.built.collision);
-    this.car.airControlEnabled = this.settings.airControl;
     this.carVis = buildCar(def, paint, wheels);
     this.setHeadlights(this.carVis);
     this.scene.add(this.carVis.root);
