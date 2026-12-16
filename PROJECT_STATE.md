@@ -1,9 +1,10 @@
 # STUNTS: REBORN — Project State
 
-_Last updated: 2026-12-16 · Milestone: **Phase 4 content pass (v0.2)** — Phases 1–4 complete, Phase 5 partial_
+_Last updated: 2026-12-16 · Milestone: **Phase 5 polish (v0.3)** — all five brief phases implemented; next work is tuning from playtests and depth features_
 
 ## Changelog
 
+- **v0.3** — Phase 5: performance pass (track and car meshes merged per material in race mode → ~240 → ~80 draw calls; adaptive resolution 60–100%; scenery material/texture leak fixed); visible body dents + paint scuffing from impacts (repaired on restart); spotlight headlights on night tracks; skid marks fade over 14 s; replay auto-director (chase / far / hood / trackside / heli shots, reacts to upcoming stunts and air) + free orbit camera; gamepad & arrow-key menu navigation with focus styles; first-run controls card (first 3 races); Continue Career on the main menu; loading curtain on track switches; optional classic 1990 air physics (Settings → Air control off = pure ballistic flight, as in the original Stunts); FPS overlay shows resolution and draw calls.
 - **v0.2** — Phase 4: career expanded to 12 tracks in 3 tiers (Rookie / Pro / Legend); Industrial Zone environment (7 of 7); StuntTracker run statistics (airtime, longest jump, inversion, impacts, top speed, stunts cleared) shown on every results screen; 11 objective-based Stunt Challenges with live HUD progress, unlocked by career progress; editor environments unlock through the career; recovery respawns with run-up speed when a jump/loop/etc. is close ahead on a straight; auto-recovery when wedged at full throttle; sharper steering response (playtest feedback: "a little lazy"); faster stunt-alignment tracking.
 - **v0.1** — Vertical slice.
 
@@ -32,6 +33,9 @@ Extra test tools (Node + headless Chrome):
 | `python3 tests/browser.py quick` | Headless browser: menu → race → pause |
 | `python3 tests/editor_flow.py` | Builds a 12-piece track by clicking in the editor, undo/redo, save, test drive, return |
 | `python3 tests/race_flow.py` | Career race (autopilot) → results → save replay → watch replay → retry with ghost |
+| `python3 tests/phase4.py` | Career tiers, challenge list, autopilot challenge run, Industrial Zone, editor env gating |
+| `python3 tests/p5b.py` | Keyboard menu nav, first-run help, replay director + free cam |
+| `python3 tests/perf.py` | Draw calls / triangles / render & physics cost per track |
 
 Debug hooks: `window.__game` (Game instance), `window.__game.debugAuto = true` (autopilot drives the current race), `window.__career`.
 
@@ -105,9 +109,9 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 
 **Race flow** — 3-2-1-GO countdown (engine revs on the line), timer, ordered checkpoints with ghost split deltas, finish banner + results (medal, PB, splits, recoveries, unlocks), restart (Backspace), recovery (R; repeated presses step further back; respawn keeps entry speed), pause menu, position vs ghost.
 
-**Cameras** — chase, far chase, hood, cockpit, cinematic trackside; stunt-aware up vector, speed FOV, wall avoidance, impact shake (toggle).
+**Cameras** — chase, far chase, hood, cockpit, cinematic trackside; stunt-aware up vector, speed FOV, wall avoidance, impact shake (toggle). Replays add an auto-director and a free orbit camera.
 
-**Replays & ghosts** — record every run; watch with play/pause, 0.25–2× speed, scrubbing, camera cycling; save up to 12 replays; replay browser; PB ghost per track.
+**Replays & ghosts** — record every run; watch with play/pause, 0.25–2× speed, scrubbing, director / free / manual cameras; save up to 12 replays; replay browser; PB ghost per track.
 
 **Environments (7)** — Classic Test World, Test Facility, Desert Canyon, Alpine Summit, Coastal Circuit, Industrial Zone, Neon Future. Classic and Facility are always available in the editor; the rest unlock when their first career track is reached. Each with sky shader, fog, lighting, ground texture, distant ring, scattered scenery, themed track materials (neon has emissive road lines), reflection probe.
 
@@ -122,11 +126,10 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 - **Terrain editing** in the editor (ground is flat; elevated pieces get pillars).
 - **Unlockable track components / cosmetic accessories / paints** — cars and editor environments unlock; pieces, paints and wheels are all available from the start.
 - **Half loop**, standalone landing platforms, sudden-drop piece (big jumps + steep drops cover some of this).
-- **Vehicle damage** is feedback only (sparks, sound, shake, an internal damage value) — no visual deformation.
+- **Vehicle damage** is cosmetic (dents, scuffed paint, sparks) — it does not affect handling.
 - **Track sharing** is file/JSON based (no online sharing).
 - Laps > 1 for circuits (circuits are supported with 1 lap).
 - Touch controls.
-- Free camera in replays (5 fixed camera modes are available).
 
 ## 6. Known issues
 
@@ -137,14 +140,17 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 - Very fast entries into tight stunt pieces can still unsettle the car; tuning constants are in `VehiclePhysics.step()` (adhesion, magnet, alignment gains).
 - The wall-ride exit can catch a car that slides down slowly (no inner barrier by design).
 - Editor rebuilds the whole track mesh on each edit (fine for ~150 pieces; switch to per-piece rebuild for very large tracks).
-- Headless/software-rendered browsers run at ~10 fps; physics is capped at 30 steps per frame, so very slow machines see slow motion rather than tunnelling.
+- Headless/software-rendered browsers run at ~10 fps; physics is capped at 30 steps per frame, so very slow machines see slow motion rather than tunnelling. Adaptive resolution helps GPU-bound machines only.
+- Merged race meshes are culled as a whole (more triangles submitted, far fewer draw calls) — fine at current track sizes (<100k tris).
+- Dents are applied to the merged body mesh by vertex displacement; very many hits can look lumpy (capped at 0.28 m per vertex).
 
 ## 7. Next priorities
 
-1. Playtest the new career and challenges; tune medal times and challenge targets.
-2. Phase 5 polish: visual damage, headlights at night, skidmark fade, replay free-cam/auto-director, performance pass, touch controls.
-3. Editor depth: terrain editing, multi-select/area copy, per-piece incremental rebuild, half loop piece.
-4. Cosmetic unlocks (paints/wheels/accessories tied to challenges).
+1. Playtest everything; tune medal times, challenge targets, headlight strength, dent strength.
+2. Editor depth: terrain editing, multi-select/area copy, per-piece incremental rebuild, half loop piece.
+3. Cosmetic unlocks (paints/wheels/accessories tied to challenges).
+4. Touch controls; key rebinding.
+5. Track sharing beyond JSON (e.g. share codes).
 
 ## 8. Asset requirements
 
