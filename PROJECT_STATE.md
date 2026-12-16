@@ -1,0 +1,142 @@
+# STUNTS: REBORN — Project State
+
+_Last updated: 2026-12-16 · Milestone: **Vertical slice (Phase 1–3 complete, Phase 4–5 partially)**_
+
+Review this file and the codebase before adding features. Do not recreate, replace or simplify working systems — extend them.
+
+---
+
+## 1. How to run
+
+```bash
+npm install
+npm run dev        # Vite dev server
+npm run build      # → dist/index.html (single self-contained file, ~800 KB)
+npm run typecheck
+npm run sim        # headless physics regression: autopilot drives every career track
+```
+
+Extra test tools (Node + headless Chrome):
+
+| Script | What it does |
+|---|---|
+| `npx tsx tests/sim.ts all vela,kestrel,wraith` | Builds every career track, validates it, drives it with the autopilot at 240 Hz and reports finish time, recoveries, crashes |
+| `npx tsx tests/trace.ts c2 5 10 0.2 vela` | Per-step state trace for a track/time window (debug stunts) |
+| `npx tsx tests/probe.ts c5 x,y,z` | What collision surface is at a point |
+| `npx tsx tests/layout.ts map` | Validation + ASCII map of every career track |
+| `python3 tests/browser.py quick` | Headless browser: menu → race → pause |
+| `python3 tests/editor_flow.py` | Builds a 12-piece track by clicking in the editor, undo/redo, save, test drive, return |
+| `python3 tests/race_flow.py` | Career race (autopilot) → results → save replay → watch replay → retry with ghost |
+
+Debug hooks: `window.__game` (Game instance), `window.__game.debugAuto = true` (autopilot drives the current race), `window.__career`.
+
+## 2. Architecture
+
+```
+src/
+  main.ts                 boot
+  core/Game.ts            GameCore: renderer, main loop, state machine (menu/garage/race/replay/editor), sessions, finish/medals/unlocks
+  core/Input.ts           InputManager: keyboard + gamepad → Controls + one-shot actions
+  core/Save.ts            SaveManager: versioned localStorage (settings, profile, PBs, ghosts, custom tracks, replays, editor draft)
+  core/util.ts            math helpers, seeded RNG, time formatting
+  track/PieceLibrary.ts   TrackPieceLibrary: parametric piece definitions, frame sampling, occupancy, grid math
+  track/TrackTypes.ts     TrackData (versioned JSON), migration, medal derivation, content keys
+  track/TrackValidator.ts TrackValidator: connections, open ends, overlaps, route walk, gates, route samples
+  track/TrackBuilder.ts   TrackSystem: sweeps road/slab/barriers/supports/gates/tunnels/bridges/scenery into meshes + collision
+  track/Geo.ts            GeoAcc (render geometry) / ColAcc (collision soup with surface types + smooth normals)
+  track/CollisionWorld.ts BVH ray casts & closest-point queries (three-mesh-bvh) + analytic ground plane
+  track/DefaultTracks.ts  Career tracks authored with a Chain DSL (always snaps)
+  vehicle/VehicleDefs.ts  7 data-driven cars, paints, wheel styles, display stats, unlock rules
+  vehicle/VehiclePhysics.ts  VehiclePhysics: rigid body, ray-cast suspension, tyre model, stunt adhesion, air control, body collision
+  vehicle/CarModel.ts     Procedural car meshes (extruded profiles per body style)
+  camera/CameraController.ts  chase / far chase / hood / cockpit / cinematic
+  race/RaceLogic.ts       RaceManager rules: spawn, gates, timing, recovery snapshots (presentation-free)
+  race/Autopilot.ts       Route follower (menu attract mode + automated tests)
+  replay/Replay.ts        ReplayManager/GhostSystem: 30 Hz transform recording, interpolated playback
+  audio/AudioManager.ts   All-synthesised WebAudio: engine, squeal, wind, impacts, UI, music sequencer
+  env/Environment.ts      EnvironmentSystem: 6 themes (sky shader, fog, lights, ground, scenery, track materials, env map)
+  env/Textures.ts         Procedural canvas textures
+  fx/Particles.ts         Smoke/dust/sparks particles + skid marks
+  ui/UI.ts, styles.css    UIManager: menus, HUD, pause, results, replay controls
+  editor/Editor.ts        TrackEditor
+```
+
+Gameplay logic (physics, race rules, validation, route, replay data) is independent of rendering and runs in Node — that is how the physics regression test works.
+
+## 3. Key design decisions
+
+- **Custom vehicle physics instead of Rapier.** Stunt driving needs control over gravity, adhesion and contact normals; a ray-cast vehicle on a BVH gives that with one small dependency (three-mesh-bvh). Fixed 240 Hz step.
+- **Stunt adhesion, not scripting.** Stunt surfaces (loops, corkscrew, barrel roll, wall rides) are tagged in the collision mesh. When the car is on one *and fast enough* (factor ramps 6→14 m/s):
+  - the normal component of gravity is bent toward the road (tangential gravity is kept, so cars still slow down climbing a loop),
+  - a pressing force and a damped "magnetic" ride-height constraint keep the car on surfaces that move away from it,
+  - an alignment assist tracks the *rotation rate* of the surface (feed-forward) so the car rolls/pitches with twisting road.
+  - Too slow → no adhesion → you fall off. No teleporting or path following.
+- **Smooth contact normals**: collision triangles store vertex normals; ray hits interpolate them (critical for curved stunt surfaces).
+- **Barrel roll uses a heartline roll** (rotates around car CG height, not the road surface) — otherwise wheels lift off.
+- **Ramps are asymmetric** (short concave dip, long convex crest) so ordinary ramps don't launch you; "Steep" pieces still do.
+- **Body collision** = 13 spheres; end spheres sit higher so concave loop floors don't scrape.
+- **Track = grid pieces with parametric centrelines.** Occupancy/footprints are derived from geometry. Ends connect by edge key + opposite direction; pieces are drivable either way. Route = walk from the Start line's exit to a Finish (sprint) or back to Start (circuit).
+- **Replays/ghosts record transforms at 30 Hz**, not inputs — robust to physics changes, compact, scrubbable.
+- **Medals** come from `track.medals` (career) or are derived from the editor author time (finish a test drive).
+- **Single-file build** (vite-plugin-singlefile) so the game can be shared as one HTML file.
+
+## 4. Implemented
+
+**Driving & physics** — acceleration/braking/reverse, speed-sensitive steering, automatic gearbox (per-car gear count), drift via tyre slip + handbrake, per-car grip/rear grip, suspension with bump stops and rebound damping, weight transfer, airborne control (pitch/roll/yaw, restrained + self-levelling per car), landings (suspension compression, dust, thump), body collisions with sparks/scrape, surface grip (road, stunt, ground, solid), aero drag/downforce, stunt adhesion as above, off-track detection, auto-recovery when upside down/stuck.
+
+**Vehicles (7)** — Vela GT (coupe), Bruiser 68 (muscle), Kestrel R (rally AWD), Regent V8 (sedan), Strada V12 (supercar), Apex P1 (prototype), Wraith X (experimental). Distinct silhouettes and handling. Paint (10) and wheel styles (4). Unlocks via career medals.
+
+**Track pieces (40)** — straights (1/2/4), chicane, start/checkpoint/finish gates; sharp/curve/wide turns L/R, hairpins, banked turns; ramps up/down (normal/long/steep), climbing curves, spirals; vertical loop, corkscrew, barrel roll, small/big gap jumps, wall rides; tunnel, truss bridge; scenery (trees, boulders, building, grandstand, light tower). Automatic support pillars (bank-aware, skip over lower roads), barriers, slab sides.
+
+**Track editor** — orbit/pan/zoom camera + WASD, categorised palette with rendered thumbnails, grid placement, rotate, level up/down, smart snapping to open ends (green arrow = route head), select/move (nudge)/rotate/re-level selected, erase, duplicate/eyedropper, undo/redo (200), live validation (overlaps, unknown pieces, start count, route completeness, stray pieces, checkpoint tips) with red overlays, overview, environment selector, name, save/load (local), delete, export (download + copyable JSON), import (file or paste, with migration/validation), copy tour tracks, autosaved draft, **instant test drive** with state preserved, author time → medals.
+
+**Modes** — Quick Play, Career (5 tracks, bronze unlocks next, medals, car unlocks), Championship (unlocked tour tracks back to back, cumulative time, trophy vs gold par), Time Trial (PBs + ghost), Stunt Challenges (4: no recoveries + time target), Free Drive, Track Editor test drives.
+
+**Race flow** — 3-2-1-GO countdown (engine revs on the line), timer, ordered checkpoints with ghost split deltas, finish banner + results (medal, PB, splits, recoveries, unlocks), restart (Backspace), recovery (R; repeated presses step further back; respawn keeps entry speed), pause menu, position vs ghost.
+
+**Cameras** — chase, far chase, hood, cockpit, cinematic trackside; stunt-aware up vector, speed FOV, wall avoidance, impact shake (toggle).
+
+**Replays & ghosts** — record every run; watch with play/pause, 0.25–2× speed, scrubbing, camera cycling; save up to 12 replays; replay browser; PB ghost per track.
+
+**Environments (6)** — Classic Test World, Test Facility, Desert Canyon, Alpine Summit, Coastal Circuit, Neon Future. Each with sky shader, fog, lighting, ground texture, distant ring, scattered scenery, themed track materials (neon has emissive road lines), reflection probe.
+
+**Audio** — synthesised layered engine responsive to rpm/throttle, gear-shift blips, tyre squeal, wind (louder airborne), landing thumps, crashes, scrapes, checkpoint/countdown/finish cues, UI clicks, generative menu/race music; volume sliders.
+
+**UI** — main menu over a live autopilot attract mode, career, track select, stunts, garage with 3D turntable + stats, settings (volumes, shadows, quality, default camera, ghost, shake, FPS, key list, reset), HUD, pause, results, replay bar, toasts.
+
+**Gamepad** — standard mapping (RT/LT, stick, X/RB handbrake, B recover, Y camera, Start pause, Back restart).
+
+## 5. Incomplete / not yet implemented
+
+- **Terrain editing** in the editor (ground is flat; elevated pieces get pillars).
+- **Industrial Zone** environment (6 of the 7 briefed environments exist).
+- **Unlockable environments / track components / cosmetic accessories** — only cars unlock today; all environments and pieces are available.
+- **Half loop**, standalone landing platforms, sudden-drop piece (big jumps + steep drops cover some of this).
+- **Vehicle damage** is feedback only (sparks, sound, shake, an internal damage value) — no visual deformation.
+- **Track sharing** is file/JSON based (no online sharing).
+- Laps > 1 for circuits (circuits are supported with 1 lap).
+- Touch controls.
+- Free camera in replays (5 fixed camera modes are available).
+
+## 6. Known issues
+
+- Neon Gauntlet's elevated jump section is hard for the autopilot (1–2 recoveries); medal times there are provisional.
+- Heavy cars (Bruiser, Regent) may lack the speed for some big jumps — intended trade-off, but worth tuning.
+- Very fast entries into tight stunt pieces can still unsettle the car; tuning constants are in `VehiclePhysics.step()` (adhesion, magnet, alignment gains).
+- The wall-ride exit can catch a car that slides down slowly (no inner barrier by design).
+- Editor rebuilds the whole track mesh on each edit (fine for ~150 pieces; switch to per-piece rebuild for very large tracks).
+- Headless/software-rendered browsers run at ~10 fps; physics is capped at 30 steps per frame, so very slow machines see slow motion rather than tunnelling.
+
+## 7. Next priorities
+
+1. Playtest tuning pass with a human driver: steering feel, air control strength, medal times.
+2. Terrain editing (height brush on a coarse grid) + piece placement on terrain.
+3. Industrial Zone environment; environment unlocks in career.
+4. More career tracks (aim 12–15) and more stunt challenges with stunt-specific objectives (e.g. land a jump on a target pad).
+5. Visual damage (panel dents/loose parts), skidmark fade, headlights at night.
+6. Per-piece incremental editor rebuild; piece multi-select & area copy.
+7. Replay free-cam and cinematic auto-director.
+
+## 8. Asset requirements
+
+None — every model, texture, sound and music cue is procedural. Future optional assets: higher-detail car meshes (glTF), recorded engine samples, licensed fonts.
