@@ -50,6 +50,55 @@ export interface CarVisual {
   brakeLights: THREE.MeshStandardMaterial;
   cockpit: THREE.Vector3;      // camera anchor for cockpit view
   hood: THREE.Vector3;
+  headlights: THREE.Group;     // spot lights, only switched on for night tracks
+  headMat: THREE.MeshStandardMaterial;
+}
+
+/**
+ * Dent the body around a world-space impact point. Vertices near the hit are
+ * pushed toward the car's centre; originals are kept so restart can repair.
+ */
+export function dentCar(v: CarVisual, worldPoint: THREE.Vector3, strength: number) {
+  const local = v.body.worldToLocal(worldPoint.clone());
+  const radius = 0.55 + strength * 0.5;
+  const depth = Math.min(0.16, 0.05 + strength * 0.08);
+  v.body.children.forEach((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+    if (!m.userData.orig) m.userData.orig = Float32Array.from(pos.array as Float32Array);
+    const orig: Float32Array = m.userData.orig;
+    const p = new THREE.Vector3(), dir = new THREE.Vector3();
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      const d = p.distanceTo(local);
+      if (d > radius) continue;
+      const f = 1 - d / radius;
+      dir.set(-p.x, -0.35 * Math.sign(p.y), -p.z * 0.3).normalize();
+      p.addScaledVector(dir, depth * f * f * (0.7 + Math.random() * 0.6));
+      // never more than 0.28 m from the factory shape
+      const ox = orig[i * 3], oy = orig[i * 3 + 1], oz = orig[i * 3 + 2];
+      const off = new THREE.Vector3(p.x - ox, p.y - oy, p.z - oz);
+      if (off.length() > 0.28) off.setLength(0.28);
+      pos.setXYZ(i, ox + off.x, oy + off.y, oz + off.z);
+      changed = true;
+    }
+    if (changed) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
+  });
+  v.paint.roughness = Math.min(0.75, v.paint.roughness + 0.04 * strength);
+}
+
+export function repairCar(v: CarVisual) {
+  v.body.children.forEach((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.userData.orig) return;
+    const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+    (pos.array as Float32Array).set(m.userData.orig);
+    pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  });
+  v.paint.roughness = 0.28;
 }
 
 function extrudeProfile(pts: [number, number][], width: number, bevel: number) {
@@ -194,7 +243,17 @@ export function buildCar(def: VehicleDef, paintColor?: string, wheelStyle = 'spo
   const g = prof.glass;
   const cockpit = new THREE.Vector3(def.style === 'proto' ? 0.3 : 0.38, yOff + (g[1][1] + g[2][1]) / 2 - 0.12, (g[1][0] + g[2][0]) / 2 + 0.05);
   const hood = new THREE.Vector3(0, yOff + prof.body[3][1] + 0.5, front - 1.4);
-  return { root, body, wheels, paint, rims, brakeLights: brake, cockpit, hood };
+  // headlights (off unless the track is at night)
+  const headlights = new THREE.Group();
+  for (const sx of [-1, 1]) {
+    const L = new THREE.SpotLight('#fff4dc', 0, 90, 0.42, 0.55, 1.2);
+    L.position.set(sx * (W / 2 - 0.35), yOff + 0.25, front);
+    L.target.position.set(sx * 1.2, yOff - 1.5, front + 25);
+    headlights.add(L, L.target);
+  }
+  headlights.visible = false;
+  root.add(headlights);
+  return { root, body, wheels, paint, rims, brakeLights: brake, cockpit, hood, headlights, headMat: head };
 }
 
 export function disposeCar(v: CarVisual) {

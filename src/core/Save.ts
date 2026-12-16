@@ -24,7 +24,7 @@ export interface Settings {
 }
 export const DEFAULT_SETTINGS: Settings = { master: 0.8, music: 0.4, sfx: 0.9, shadows: true, quality: 'high', camera: 0, ghost: true, showFps: false, cameraShake: true, airControl: true, adaptiveRes: true };
 
-export interface Profile { car: string; paints: Record<string, string>; wheels: Record<string, string>; medals: Record<string, 'bronze' | 'silver' | 'gold'>; finished: Record<string, number> }
+export interface Profile { helpShown?: number; car: string; paints: Record<string, string>; wheels: Record<string, string>; medals: Record<string, 'bronze' | 'silver' | 'gold'>; finished: Record<string, number> }
 export const DEFAULT_PROFILE: Profile = { car: 'vela', paints: {}, wheels: {}, medals: {}, finished: {} };
 
 export interface StoredReplay { id: string; trackId: string; trackName: string; trackKey: string; car: string; paint: string; wheels: string; time: number; date: number; frames: number[]; track?: TrackData }

@@ -30,6 +30,7 @@ button { font: inherit; color: inherit; }
 .screen.menuBg { background: linear-gradient(100deg, rgba(5,8,18,.92) 0%, rgba(5,8,18,.72) 38%, rgba(5,8,18,0) 70%); }
 .screen.dim { background: rgba(4, 6, 14, 0.72); backdrop-filter: blur(3px); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fadeInC { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(-30px) skewX(-12deg); } to { opacity: 1; transform: skewX(-12deg); } }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes pulse { 50% { opacity: .55; } }
@@ -151,7 +152,7 @@ kbd { font-family: var(--body); font-size: 11px; background: rgba(255,255,255,.1
 .hud .split { font-size: 30px; animation: pop .3s ease both; text-shadow: 2px 2px 0 rgba(0,0,0,.6); }
 .hud .split.minus { color: var(--ok); } .hud .split.plus { color: var(--bad); }
 .hud .warn { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 22px; color: var(--sun); animation: pulse 1s infinite; text-shadow: 2px 2px 0 rgba(0,0,0,.7); white-space: nowrap; }
-.toast { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); background: var(--panel); padding: 8px 18px; font-family: var(--font); font-style: italic; text-transform: uppercase; letter-spacing: 1px; border-left: 4px solid var(--hot); animation: fadeIn .2s ease both; pointer-events: none; z-index: 10; }
+.toast { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); background: var(--panel); padding: 8px 18px; font-family: var(--font); font-style: italic; text-transform: uppercase; letter-spacing: 1px; border-left: 4px solid var(--hot); animation: fadeInC .2s ease both; pointer-events: none; z-index: 10; }
 .fps { position: absolute; right: 8px; top: 4px; font: 11px monospace; color: #8f8; pointer-events: none; z-index: 20; }
 
 /* ---------------------------------------------------------- pause / results */
@@ -219,3 +220,15 @@ kbd { font-family: var(--body); font-size: 11px; background: rgba(255,255,255,.1
 .listItem small { color: var(--dim); display: block; }
 textarea.json { width: 100%; height: 200px; background: #0a0f20; color: #cfe; border: 1px solid var(--line); font: 12px monospace; }
 .loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #05070f; z-index: 50; font-family: var(--font); font-style: italic; color: var(--sun); font-size: 26px; }
+
+/* keyboard / gamepad focus */
+.card:focus-visible, .carItem:focus-visible, .sw:focus-visible, .wheelOpt:focus-visible, .btn:focus-visible, .ibtn:focus-visible, .pc:focus, .tab:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.card:focus-visible { transform: translateY(-3px); border-color: var(--sun); }
+.mbtn:focus { background: var(--hot); width: 390px; outline: none; }
+.modal .mbtn:focus { width: 100%; }
+/* first-run help card */
+.helpCard { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--panel2); border-left: 4px solid var(--sun); padding: 14px 20px; display: grid; grid-template-columns: auto auto auto auto; gap: 6px 14px; font: 13px var(--body); color: var(--dim); animation: fadeInC .3s ease both; pointer-events: none; }
+.helpCard b { grid-column: 1 / -1; color: var(--sun); font-family: var(--font); font-style: italic; text-transform: uppercase; font-size: 15px; }
+/* fade curtain for track loads */
+.curtain { position: fixed; inset: 0; background: #05070f; z-index: 40; opacity: 0; pointer-events: none; transition: opacity .18s ease; display: flex; align-items: center; justify-content: center; font-family: var(--font); font-style: italic; color: var(--sun); font-size: 22px; letter-spacing: 2px; }
+.curtain.on { opacity: 1; pointer-events: auto; }

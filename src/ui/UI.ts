@@ -30,11 +30,54 @@ export class UI {
     this.toastEl = this.div('toast hidden');
     this.fpsEl = this.div('fps hidden');
     window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const menuish = game.state === 'menu' || game.state === 'garage' || (game.state === 'race' && (game.paused || game.phase === 'finished'));
+      if (menuish && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+        const m: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+        if (m[e.key]) { e.preventDefault(); this.navigate(m[e.key]); return; }
+      }
       if (e.code === 'Escape' && !this.screen.classList.contains('hidden') && this.screen.innerHTML && this.menuStack.length && (game.state === 'menu' || game.state === 'garage')) {
         e.preventDefault();
         this.back();
       }
     });
+  }
+
+  /** Spatial focus navigation across visible clickable elements (gamepad + arrow keys). */
+  navigate(dir: 'up' | 'down' | 'left' | 'right') {
+    const layer = [...this.root.querySelectorAll<HTMLElement>('.dialog, .modal, .screen')].reverse().find((el) => el.offsetParent !== null || getComputedStyle(el).position === 'fixed');
+    const scope = layer ?? this.root;
+    const items = [...scope.querySelectorAll<HTMLElement>('[data-a], [data-y], [data-n], .tab, .pc, [data-e], [data-t]')].filter((el) => el.offsetParent !== null && !(el as HTMLButtonElement).disabled);
+    if (!items.length) return;
+    const cur = document.activeElement as HTMLElement;
+    if (!items.includes(cur)) { items[0].focus(); return; }
+    const r0 = cur.getBoundingClientRect();
+    const cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+    let best: HTMLElement | null = null, bd = Infinity;
+    for (const el of items) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+      const along = dir === 'up' ? -dy : dir === 'down' ? dy : dir === 'left' ? -dx : dx;
+      const across = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
+      if (along <= 4) continue;
+      const score = along + across * 2.2;
+      if (score < bd) { bd = score; best = el; }
+    }
+    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.game.audio.hover(); }
+  }
+
+  activateFocused() {
+    const el = document.activeElement as HTMLElement;
+    if (el && el !== document.body && this.root.contains(el)) el.click();
+  }
+
+  /** Back / cancel from wherever we are in the menus. */
+  goBack() {
+    const dlg = this.root.querySelector<HTMLElement>('.dialog [data-n], .dialog [data-d=close]');
+    if (dlg) { dlg.click(); return; }
+    const b = this.screen.querySelector<HTMLElement>('[data-a=back]');
+    if (b) b.click();
   }
 
   private div(cls: string) { const d = document.createElement('div'); d.className = cls; this.root.appendChild(d); return d; }
@@ -44,6 +87,7 @@ export class UI {
     el.classList.remove('hidden');
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => {
       const name = b.dataset.a!;
+      if (b.tagName !== 'BUTTON' && b.tagName !== 'INPUT') { b.tabIndex = 0; b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }); }
       b.addEventListener('click', (ev) => { ev.stopPropagation(); this.game.audio.click(); handlers[name]?.(b); });
       b.addEventListener('mouseenter', () => this.game.audio.hover());
     });
@@ -73,6 +117,15 @@ export class UI {
     this.root.appendChild(d);
   }
 
+  /** Fade to black, run a heavy step (track build), fade back in. */
+  curtain(fn: () => void, label = 'LOADING') {
+    let c = document.querySelector<HTMLElement>('.curtain');
+    if (!c) { c = document.createElement('div'); c.className = 'curtain'; document.body.appendChild(c); }
+    c.textContent = label;
+    c.classList.add('on');
+    setTimeout(() => requestAnimationFrame(() => { try { fn(); } finally { requestAnimationFrame(() => c!.classList.remove('on')); } }), 190);
+  }
+
   toast(text: string) {
     this.toastEl.textContent = text;
     this.toastEl.classList.remove('hidden');
@@ -85,8 +138,12 @@ export class UI {
   showMain() {
     this.menuStack = [() => this.showMain()];
     this.hud.classList.add('hidden'); this.modal.classList.add('hidden');
+    const g0 = this.game;
+    const nextIdx = CAREER.findIndex((t, i) => g0.careerUnlocked(i) && !g0.profile.medals[t.id]);
+    const cont = Object.keys(g0.profile.medals).length > 0 && nextIdx >= 0 ? CAREER[nextIdx] : null;
     const items: [string, string, string, boolean?][] = [
-      ['quick', 'Quick Play', 'Stunt Park', true],
+      ...(cont ? [['continue', 'Continue Career', cont.name, true] as [string, string, string, boolean]] : []),
+      ['quick', 'Quick Play', 'Stunt Park', !cont],
       ['career', 'Career', 'Stunt Tour'],
       ['timetrial', 'Time Trial', 'Ghosts & PBs'],
       ['stunts', 'Stunt Challenges', 'No recoveries'],
@@ -101,12 +158,13 @@ export class UI {
         <div class="stripes" style="top:0"></div>
         <div class="logo"><span class="a">STUNTS</span><span class="b">REBORN</span></div>
         <div class="tag">Drive · Stunt · Create</div>
-        <div class="menuList">
+        <div class="menuList" id="mainList">
           ${items.map(([a, t, k, p], i) => `<button class="mbtn ${p ? 'primary' : ''}" data-a="${a}" style="animation-delay:${i * 0.04}s"><span>${t}</span><span class="k">${k}</span></button>`).join('')}
         </div>
         <div class="footer"><span>W/A/S/D or arrows · Space handbrake · R recover · C camera · Esc pause · Gamepad supported</span><span>v0.1 vertical slice</span></div>
       </div>`, {
       quick: () => this.game.startSession({ mode: 'quick', track: CAREER_MAP.c2 }),
+      continue: () => cont && this.game.startSession({ mode: 'career', track: cont }),
       career: () => this.showCareer(),
       timetrial: () => this.showTrackSelect('timetrial'),
       stunts: () => this.showStunts(),
@@ -116,6 +174,7 @@ export class UI {
       replays: () => this.showReplays(),
       settings: () => this.showSettings(),
     });
+    if (this.game.input.gamepadConnected) this.screen.querySelector<HTMLElement>('.mbtn')?.focus();
   }
 
   private head(title: string, sub = '') {
@@ -336,8 +395,16 @@ export class UI {
         <div class="gearRow"><div class="rpm"><i id="hRpm" style="width:0%"></i></div><div class="gear" id="hGear">1</div></div></div>
       <div class="bl">R recover · Backspace restart · C camera · Esc pause</div>
       <div class="center" id="hCenter"></div>
+      ${(g.profile.helpShown ?? 0) < 3 && s.mode !== 'test' ? `<div class="helpCard" id="hHelp"><b>Controls</b>
+        <span><kbd>W</kbd> <kbd>S</kbd></span><span>Throttle · brake/reverse</span><span><kbd>A</kbd> <kbd>D</kbd></span><span>Steer</span>
+        <span><kbd>Space</kbd></span><span>Handbrake drift</span><span><kbd>R</kbd></span><span>Recover (keeps your run-up speed)</span>
+        <span><kbd>C</kbd></span><span>Camera</span><span>In the air</span><span>W/S pitch · A/D roll</span></div>` : ''}
       <div class="warn hidden" id="hWarn"></div>`;
     this.hud.classList.remove('hidden');
+    if (this.hud.querySelector('#hHelp')) {
+      g.profile.helpShown = (g.profile.helpShown ?? 0) + 1; g.saveProfile();
+      setTimeout(() => this.hud.querySelector('#hHelp')?.remove(), 9000);
+    }
     const pb = Save.bestTime(trackKey(s.track));
     const best = this.hud.querySelector('#hBest');
     if (best) best.textContent = pb ? `Best ${formatTime(pb)}${g.ghost ? ' · ghost on' : ''}` : 'No best time yet';
@@ -504,12 +571,13 @@ export class UI {
         <div class="row">
           <div class="row"><button class="ibtn" data-a="play" id="rPlay">⏸ Pause</button>
           ${[0.25, 0.5, 1, 2].map((s) => `<button class="ibtn ${s === 1 ? 'on' : ''}" data-a="speed" data-s="${s}">${s}×</button>`).join('')}</div>
-          <div class="row"><button class="ibtn" data-a="cam" id="rCam">🎥 ${CAMERA_NAMES[g.cam.mode]}</button><button class="ibtn" data-a="restart">⟲ Start</button><button class="ibtn" data-a="exit">✕ Exit</button></div>
+          <div class="row"><button class="ibtn ${r.style === 'director' ? 'on' : ''}" data-a="style" data-s="director">🎬 Director</button><button class="ibtn ${r.style === 'free' ? 'on' : ''}" data-a="style" data-s="free" title="Drag to orbit, wheel to zoom">✋ Free cam</button><button class="ibtn" data-a="cam" id="rCam">🎥 ${CAMERA_NAMES[g.cam.mode]}</button><button class="ibtn" data-a="restart">⟲ Start</button><button class="ibtn" data-a="exit">✕ Exit</button></div>
         </div>
       </div>`, {
       play: () => { r.paused = !r.paused; },
       speed: (el) => { r.speed = +el.dataset.s!; this.modal.querySelectorAll('[data-a=speed]').forEach((b) => b.classList.toggle('on', b === el)); },
-      cam: (el) => { g.cam.cycle(); el.textContent = `🎥 ${CAMERA_NAMES[g.cam.mode]}`; },
+      cam: (el) => { r.style = 'manual'; g.cam.cycle(); el.textContent = `🎥 ${CAMERA_NAMES[g.cam.mode]}`; this.modal.querySelectorAll('[data-a=style]').forEach((b) => b.classList.remove('on')); },
+      style: (el) => { r.style = el.dataset.s as any; r.shotUntil = 0; g.cam.reset(); this.modal.querySelectorAll('[data-a=style]').forEach((b) => b.classList.toggle('on', b === el)); },
       restart: () => { r.t = 0; g.cam.reset(); },
       exit: () => g.exitReplay(),
     });

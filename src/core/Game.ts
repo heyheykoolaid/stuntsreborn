@@ -11,7 +11,7 @@ import { pieceOccWorld, Route } from '../track/TrackValidator';
 import { CAREER, CAREER_MAP } from '../track/DefaultTracks';
 import { VehiclePhysics } from '../vehicle/VehiclePhysics';
 import { VEHICLE_MAP, VEHICLES, VehicleDef } from '../vehicle/VehicleDefs';
-import { buildCar, CarVisual, disposeCar } from '../vehicle/CarModel';
+import { buildCar, CarVisual, disposeCar, dentCar, repairCar } from '../vehicle/CarModel';
 import { CameraController, CAMERA_NAMES } from '../camera/CameraController';
 import { Input } from './Input';
 import { AudioManager } from '../audio/AudioManager';
@@ -74,7 +74,11 @@ export class Game {
   recorder = new Recorder();
   tracker = new StuntTracker();
   demo: Autopilot | null = null;
-  replay: { play: Playback; t: number; speed: number; paused: boolean; meta: Partial<StoredReplay>; spin: number } | null = null;
+  replay: {
+    play: Playback; t: number; speed: number; paused: boolean; meta: Partial<StoredReplay>; spin: number;
+    style: 'director' | 'free' | 'manual'; shot: string; shotUntil: number; shotStart: number;
+    free: { yaw: number; pitch: number; dist: number }; camPos: THREE.Vector3;
+  } | null = null;
   lastResult: ResultInfo | null = null;
   private acc = 0;
   private lastT = performance.now();
@@ -109,6 +113,7 @@ export class Game {
     this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     this.ui = new UI(this, uiRoot);
     this.editor = new Editor(this);
+    this.bindReplayFreeCam();
     window.addEventListener('resize', () => this.resize());
     const unlock = () => { this.audio.unlock(); };
     window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
@@ -199,7 +204,16 @@ export class Game {
     this.car = new VehiclePhysics(def, this.built.collision);
     this.car.airControlEnabled = this.settings.airControl;
     this.carVis = buildCar(def, paint, wheels);
+    this.setHeadlights(this.carVis);
     this.scene.add(this.carVis.root);
+  }
+
+  /** Headlights on night tracks only (two shadowless spots). */
+  setHeadlights(v: CarVisual) {
+    const night = !!this.env.theme.night;
+    v.headlights.visible = night;
+    v.headlights.children.forEach((l) => { if ((l as THREE.SpotLight).isSpotLight) (l as THREE.SpotLight).intensity = night ? 2400 : 0; });
+    v.headMat.emissiveIntensity = night ? 3 : 0.9;
   }
 
   removeCar() {
@@ -264,7 +278,8 @@ export class Game {
   // ------------------------------------------------------------------ race
   startSession(s: Session) {
     this.session = s;
-    this.startRace();
+    if (this.track === s.track && this.built) this.startRace();
+    else this.ui.curtain(() => this.startRace());
   }
 
   startRace() {
@@ -313,6 +328,7 @@ export class Game {
     this.paused = false;
     this.input.enabled = true;
     this.particles.clear(); this.skids.clear();
+    if (this.carVis) repairCar(this.carVis);
     this.cam.reset();
     const free = this.session?.mode === 'free';
     this.phase = free ? 'racing' : 'countdown';
@@ -475,7 +491,7 @@ export class Game {
     const def = VEHICLE_MAP[meta.car ?? 'vela'] ?? VEHICLES[0];
     this.spawnCar(def, meta.paint, meta.wheels);
     this.removeGhost();
-    this.replay = { play: new Playback(frames), t: 0, speed: 1, paused: false, meta, spin: 0 };
+    this.replay = { play: new Playback(frames), t: 0, speed: 1, paused: false, meta, spin: 0, style: 'director', shot: '', shotUntil: 0, shotStart: 0, free: { yaw: 0.8, pitch: 0.35, dist: 12 }, camPos: new THREE.Vector3() };
     this.state = 'replay';
     this.cam.reset();
     this.cam.mode = 4;
@@ -543,6 +559,14 @@ export class Game {
       this.adaptResolution();
     }
     const actions = this.input.actions();
+    // gamepad menu navigation
+    const menuish = this.state === 'menu' || this.state === 'garage' || (this.state === 'race' && (this.paused || this.phase === 'finished'));
+    const nav = this.input.menuNav(dt);
+    if (menuish) {
+      if (nav.dir) this.ui.navigate(nav.dir);
+      if (nav.select) this.ui.activateFocused();
+      if (nav.back) { if (this.state === 'race' && this.paused) this.setPaused(false); else this.ui.goBack(); }
+    }
     let renderCam: THREE.Camera = this.cam.camera;
 
     switch (this.state) {
@@ -553,6 +577,7 @@ export class Game {
       case 'editor': renderCam = this.editor.update(dt, actions); break;
     }
     this.particles.update(dt);
+    this.skids.update(dt);
     if (this.state !== 'editor') {
       const focus = this.car ? this.car.pos : new THREE.Vector3();
       this.env.follow(focus);
@@ -672,19 +697,76 @@ export class Game {
     if (!r || !this.carVis) return;
     for (const a of actions) {
       if (a === 'pause' || a === 'back') { this.exitReplay(); return; }
-      if (a === 'camera') this.ui.toast(this.cam.cycle());
+      if (a === 'camera') { r.style = 'manual'; this.ui.toast(this.cam.cycle()); }
       if (a === 'confirm') r.paused = !r.paused;
     }
+    const prevT = r.t;
     if (!r.paused) r.t = Math.min(r.play.duration, r.t + dt * r.speed);
+    if (Math.abs(r.t - prevT) > 0.5) r.shotUntil = 0; // scrubbed: re-pick a shot
     const f = newFrame();
     r.play.sample(r.t, f);
     this.applyFrame(this.carVis, f, r.paused ? 0 : dt * r.speed);
     const vel = r.play.velocity(r.t, new THREE.Vector3());
-    this.cam.update({ pos: f.pos, quat: f.quat, vel, speed: f.speed, grounded: true, stunt: new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat).y < 0.6, hood: this.carVis.hood, cockpit: this.carVis.cockpit }, dt);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quat);
+    const target = { pos: f.pos, quat: f.quat, vel, speed: f.speed, grounded: true, stunt: up.y < 0.6, hood: this.carVis.hood, cockpit: this.carVis.cockpit };
+    const camDt = r.paused ? 0.0001 : dt * Math.max(0.25, r.speed);
+    if (r.style === 'free') {
+      const cam = this.cam.camera, fr = r.free;
+      cam.position.set(f.pos.x + Math.cos(fr.pitch) * Math.sin(fr.yaw) * fr.dist, f.pos.y + 0.8 + Math.sin(fr.pitch) * fr.dist, f.pos.z + Math.cos(fr.pitch) * Math.cos(fr.yaw) * fr.dist);
+      cam.up.set(0, 1, 0); cam.lookAt(f.pos.x, f.pos.y + 0.6, f.pos.z); cam.fov = 55; cam.updateProjectionMatrix();
+    } else {
+      if (r.style === 'director') this.directShot(r, f, up);
+      if (r.shot === 'heli') {
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(f.quat); fwd.y = 0; fwd.normalize();
+        const want = f.pos.clone().addScaledVector(fwd, -16).add(new THREE.Vector3(0, 13, 0));
+        if (r.t - r.shotStart < 0.05) r.camPos.copy(want);
+        r.camPos.lerp(want, Math.min(1, camDt * 2.5));
+        const cam = this.cam.camera;
+        cam.position.copy(r.camPos); cam.up.set(0, 1, 0); cam.lookAt(f.pos); cam.fov = 50; cam.updateProjectionMatrix();
+      } else this.cam.update(target, camDt);
+    }
     if (this.car) this.car.pos.copy(f.pos);
     const rpmN = clamp((f.rpm - 900) / (this.carDef().redline - 900), 0, 1);
     this.audio.updateEngine(rpmN, 0.5, VEHICLE_MAP[r.meta.car ?? 'vela']?.engineTone ?? 1, 0, f.speed, false, r.paused || r.speed !== 1);
     this.ui.updateReplay(r.t, r.play.duration, r.paused, r.speed);
+  }
+
+  /** Replay auto-director: picks shots from what the car is about to do. */
+  private directShot(r: NonNullable<Game['replay']>, f: ReplayFrame, up: THREE.Vector3) {
+    // look 1.5 s ahead for inversions and big vertical motion
+    let stunt = up.y < 0.6, air = false;
+    const g = newFrame();
+    for (let k = 0.25; k <= 1.5; k += 0.25) {
+      r.play.sample(r.t + k, g);
+      if (new THREE.Vector3(0, 1, 0).applyQuaternion(g.quat).y < 0.5) stunt = true;
+      if (Math.abs(g.pos.y - f.pos.y) > 2.5 * k + 1) air = true;
+    }
+    const calm = !stunt && !air;
+    const age = r.t - r.shotStart;
+    const wantsDrama = !calm && (r.shot === 'chase' || r.shot === 'hood') && age > 0.8;
+    if (r.t < r.shotUntil && !wantsDrama && r.shot) return;
+    const options = calm ? ['chase', 'far', 'hood', 'trackside', 'heli'] : ['trackside', 'heli', 'far'];
+    let pick = options[Math.floor(Math.random() * options.length)];
+    if (pick === r.shot) pick = options[(options.indexOf(pick) + 1) % options.length];
+    r.shot = pick; r.shotStart = r.t; r.shotUntil = r.t + (calm ? 3.5 : 2.5) + Math.random() * 2;
+    const modes: Record<string, number> = { chase: 0, far: 1, hood: 2, trackside: 4 };
+    if (pick in modes) { this.cam.mode = modes[pick]; this.cam.reset(); }
+  }
+
+  /** Free replay camera: drag to orbit, wheel to zoom. */
+  private bindReplayFreeCam() {
+    const c = this.renderer.domElement;
+    let drag: { x: number; y: number } | null = null;
+    c.addEventListener('pointerdown', (e) => { if (this.state === 'replay' && this.replay?.style === 'free') drag = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('pointerup', () => (drag = null));
+    window.addEventListener('pointermove', (e) => {
+      const r = this.replay;
+      if (!drag || !r) return;
+      r.free.yaw -= (e.clientX - drag.x) * 0.008;
+      r.free.pitch = clamp(r.free.pitch + (e.clientY - drag.y) * 0.006, -0.1, 1.4);
+      drag = { x: e.clientX, y: e.clientY };
+    });
+    c.addEventListener('wheel', (e) => { const r = this.replay; if (this.state === 'replay' && r?.style === 'free') { r.free.dist = clamp(r.free.dist * Math.exp(e.deltaY * 0.001), 4, 80); } }, { passive: true });
   }
 
   private applyFrame(vis: CarVisual, f: ReplayFrame, dt: number) {
@@ -753,6 +835,7 @@ export class Game {
         if (ch?.goals.some((g) => g.kind === 'hits' && this.tracker.stats.wallHits === g.v + 1)) this.ui.flash('Challenge failed — too many impacts', 'bad');
       }
       this.particles.burst(ev.crashPos, ev.crash);
+      if (this.carVis && ev.crash > 0.35 && this.state !== 'menu') dentCar(this.carVis, ev.crashPos, ev.crash);
       this.audio.crash(ev.crash);
       this.cam.addShake(ev.crash * 0.8);
     }

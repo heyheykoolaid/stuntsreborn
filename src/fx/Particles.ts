@@ -90,21 +90,32 @@ export class Particles {
   clear() { this.ps.length = 0; this.update(0); }
 }
 
-/** Skid marks: a ring buffer of thin dark quads laid on the surface. */
+/** Skid marks: a ring buffer of thin dark quads that fade out over ~14 s. */
+const SKID_VS = `attribute float born; uniform float uTime; varying float vA;
+void main(){ vA = born < 0.0 ? 0.0 : 0.38 * clamp(1.0 - (uTime - born) / 14.0, 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SKID_FS = `varying float vA; void main(){ if (vA <= 0.003) discard; gl_FragColor = vec4(0.02, 0.02, 0.02, vA); }`;
+
 export class SkidMarks {
   mesh: THREE.Mesh;
   private max = 2400;
   private head = 0;
   private last: (THREE.Vector3 | null)[] = [null, null, null, null];
   private pos: Float32Array;
+  private born: Float32Array;
+  private mat: THREE.ShaderMaterial;
+  time = 0;
   constructor(scene: THREE.Scene) {
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(this.max * 6 * 3);
+    this.born = new Float32Array(this.max * 6).fill(-1);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));
+    g.setAttribute('born', new THREE.BufferAttribute(this.born, 1));
+    this.mat = new THREE.ShaderMaterial({ vertexShader: SKID_VS, fragmentShader: SKID_FS, uniforms: { uTime: { value: 0 } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide });
+    this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
   }
+  update(dt: number) { this.time += dt; this.mat.uniforms.uTime.value = this.time; }
   add(wheel: number, p: THREE.Vector3, n: THREE.Vector3, side: THREE.Vector3, active: boolean) {
     const prev = this.last[wheel];
     if (!active) { this.last[wheel] = null; return; }
@@ -114,11 +125,18 @@ export class SkidMarks {
       const a = prev.clone().addScaledVector(side, -w), b = prev.clone().addScaledVector(side, w);
       const c = q.clone().addScaledVector(side, w), d = q.clone().addScaledVector(side, -w);
       const o = this.head * 18;
-      [a, b, c, a, c, d].forEach((v, i) => { this.pos[o + i * 3] = v.x; this.pos[o + i * 3 + 1] = v.y; this.pos[o + i * 3 + 2] = v.z; });
+      [a, b, c, a, c, d].forEach((v, i) => { this.pos[o + i * 3] = v.x; this.pos[o + i * 3 + 1] = v.y; this.pos[o + i * 3 + 2] = v.z; this.born[this.head * 6 + i] = this.time; });
       this.head = (this.head + 1) % this.max;
-      (this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      const g = this.mesh.geometry;
+      (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      (g.getAttribute('born') as THREE.BufferAttribute).needsUpdate = true;
       this.last[wheel] = q;
     } else if (!prev || prev.distanceTo(q) >= 3) this.last[wheel] = q;
   }
-  clear() { this.pos.fill(0); this.last = [null, null, null, null]; (this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true; }
+  clear() {
+    this.pos.fill(0); this.born.fill(-1); this.last = [null, null, null, null];
+    const g = this.mesh.geometry;
+    (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (g.getAttribute('born') as THREE.BufferAttribute).needsUpdate = true;
+  }
 }

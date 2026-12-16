@@ -65,6 +65,27 @@ export class Input {
     }
   }
 
+  private navHeld: string | null = null;
+  private navT = 0;
+  private menuPrev: boolean[] = [];
+  /** Gamepad menu navigation: d-pad / left stick with key-repeat, A = select, B = back. */
+  menuNav(dt: number): { dir: 'up' | 'down' | 'left' | 'right' | null; select: boolean; back: boolean } {
+    const out = { dir: null as any, select: false, back: false };
+    const p = this.pad();
+    if (!p) return out;
+    const ax = p.axes[0] ?? 0, ay = p.axes[1] ?? 0;
+    const b = (i: number) => !!p.buttons[i]?.pressed;
+    const dir = b(12) || ay < -0.6 ? 'up' : b(13) || ay > 0.6 ? 'down' : b(14) || ax < -0.6 ? 'left' : b(15) || ax > 0.6 ? 'right' : null;
+    if (dir !== this.navHeld) { this.navHeld = dir; this.navT = 0.38; out.dir = dir; }
+    else if (dir) { this.navT -= dt; if (this.navT <= 0) { this.navT = 0.12; out.dir = dir; } }
+    for (const [i, k] of [[0, 'select'], [1, 'back']] as const) {
+      const d = b(i);
+      if (d && !this.menuPrev[i]) (out as any)[k] = true;
+      this.menuPrev[i] = d;
+    }
+    return out;
+  }
+
   driving(out: Controls, dt: number): Controls {
     if (!this.enabled) { out.throttle = out.brake = out.steer = 0; out.handbrake = false; return out; }
     const k = this.keys;
