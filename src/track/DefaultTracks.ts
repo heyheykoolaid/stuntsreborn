@@ -47,12 +47,47 @@ export function careerTracks(): TrackData[] {
   const c5 = new Chain().add('start', 'straight4', 'loop', 'straight', 'curveR', 'straight', 'checkpoint', 'corkscrew', 'straight', 'wallL', 'straight', 'longUp', 'slopeUp', 'straight4', 'jumpS', 'straight', 'checkpoint', 'barrel', 'straight', 'curveL', 'straight', 'steepDown', 'chicane', 'bankL', 'straight2', 'loop', 'straight2', 'finish');
   c5.deco('building', 2, 2).deco('building', -2, 4).deco('tower', 2, 0).deco('building', -2, -1).deco('grandstand', -2, 1);
 
+  // 2 — ramps & elevation basics
+  const c6 = new Chain().add('start', 'straight2', 'slopeUp', 'straight', 'checkpoint', 'curveR', 'straight', 'slopeDown', 'jumpS', 'straight', 'curveR', 'longUp', 'bankR', 'longDown', 'straight', 'finish');
+  c6.deco('grandstand', 2, 1).deco('tower', -2, 0).deco('building', 3, 4);
+
+  // 4 — fast coastal run: tunnel, bridges, first big jump
+  const c7 = new Chain().add('start', 'straight4', 'tunnel', 'curveL', 'straight2', 'checkpoint', 'slopeUp', 'bridge', 'bridge', 'slopeDown', 'straight', 'jumpL', 'straight', 'curveL', 'straight2', 'finish');
+  c7.deco('trees', -2, 2).deco('trees', 2, 4).deco('rock', -2, 6);
+
+  // 6 — industrial: elevated network, hairpin, steep drop, loop
+  const c8 = new Chain().add('start', 'straight2', 'longUp', 'longUp', 'curveR', 'bridge', 'checkpoint', 'hairpinR', 'straight', 'steepDown', 'straight4', 'straight2', 'loop', 'straight', 'curveR', 'straight2', 'slopeUp', 'straight', 'jumpS', 'straight', 'slopeDown', 'finish');
+  c8.deco('tower', 2, 0).deco('building', -2, 1).deco('building', 2, 3);
+
+  // 8 — sunset cliffs: wall rides and a barrel roll
+  const c9 = new Chain().add('start', 'straight4', 'wallR', 'straight2', 'checkpoint', 'barrel', 'straight', 'curveL', 'straight2', 'wallL', 'straight', 'jumpS', 'straight', 'finish');
+  c9.deco('trees', 2, 1).deco('rock', -2, 3);
+
+  // 9 — two loops and a corkscrew
+  const c10 = new Chain().add('start', 'straight4', 'loop', 'straight', 'curveR', 'straight2', 'checkpoint', 'loop', 'straight', 'curveR', 'straight', 'corkscrew', 'straight', 'curveL', 'straight2', 'jumpL', 'straight', 'finish');
+  c10.deco('grandstand', 2, 1).deco('trees', -2, 2).deco('trees', 3, 6);
+
+  // 11 — mesa madness: a gauntlet of big gaps, one of them high up
+  const c11 = new Chain().add('start', 'straight4', 'jumpL', 'straight', 'longUp', 'longUp', 'straight2', 'jumpL', 'straight', 'curveL', 'checkpoint', 'straight2', 'jumpS', 'straight', 'longDown', 'longDown', 'curveL', 'straight4', 'jumpL', 'straight', 'finish');
+  c11.deco('rock', 2, 2).deco('rock', -2, 5).deco('rock', 3, 9);
+
+  // 12 — finale: everything, mostly elevated
+  const c12 = new Chain().add('start', 'straight4', 'loop', 'straight', 'curveR', 'straight', 'checkpoint', 'longUp', 'slopeUp', 'straight4', 'jumpL', 'straight', 'wallL', 'straight', 'barrel', 'straight', 'checkpoint', 'curveR', 'straight', 'corkscrew', 'straight', 'longDown', 'longDown', 'straight2', 'finish');
+  c12.deco('grandstand', 2, 1).deco('tower', -2, 0);
+
   return [
     track('c1', 'First Gear', 'classic', c1, [19.5, 22.5, 27.5]),
+    track('c6', 'Ramp School', 'facility', c6, [24, 28, 34]),
     track('c2', 'Stunt Park', 'facility', c2, [30, 34.5, 42]),
+    track('c7', 'Harbour Run', 'coastal', c7, [26.5, 31, 37.5]),
     track('c3', 'Canyon Leap', 'desert', c3, [42.5, 48.5, 59]),
+    track('c8', 'Steel Works', 'industrial', c8, [49, 57, 69]),
     track('c4', 'Alpine Spiral', 'alpine', c4, [46, 52.5, 64]),
+    track('c9', 'Sunset Cliffs', 'coastal', c9, [25.5, 29.5, 36]),
+    track('c10', 'Twin Loops', 'classic', c10, [40.5, 47, 57]),
     track('c5', 'Neon Gauntlet', 'neon', c5, [64, 74, 90]),
+    track('c11', 'Mesa Madness', 'desert', c11, [37.5, 44, 53]),
+    track('c12', 'Reborn', 'industrial', c12, [48, 55, 67]),
   ];
 }
 

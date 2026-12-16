@@ -240,11 +240,11 @@ export class VehiclePhysics {
       // road itself so the car rolls/pitches with twisting sections instead of lagging
       if (this.hadStunt) {
         const prev = this.stuntNS.clone();
-        this.stuntNS.lerp(stuntNormal, Math.min(1, dt * 25)).normalize();
+        this.stuntNS.lerp(stuntNormal, Math.min(1, dt * 60)).normalize();
         const nDot = this.stuntNS.clone().sub(prev).divideScalar(dt);
         const rate = new THREE.Vector3().crossVectors(this.stuntNS, nDot);
         if (rate.length() > 8) rate.setLength(8);
-        this.stuntRate.lerp(rate, Math.min(1, dt * 15));
+        this.stuntRate.lerp(rate, Math.min(1, dt * 35));
       } else { this.stuntNS.copy(stuntNormal); this.stuntRate.set(0, 0, 0); }
       const err = _v3.crossVectors(up, stuntNormal);
       const rel = this.angVel.clone().sub(this.stuntRate);
@@ -362,7 +362,7 @@ export class VehiclePhysics {
       // damp pitch/roll wobble when on the ground
       angLocal.x *= 1 - Math.min(1, 1.6 * dt);
       angLocal.z *= 1 - Math.min(1, 2.2 * dt);
-      if (!ctl.handbrake) angLocal.y *= 1 - Math.min(1, 0.3 * dt);
+      if (!ctl.handbrake) angLocal.y *= 1 - Math.min(1, 0.6 * dt);
     }
     this.angVel.copy(angLocal.applyQuaternion(q));
 

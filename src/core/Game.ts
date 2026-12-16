@@ -617,8 +617,9 @@ export class Game {
     }
     // stuck / upside-down auto recovery
     if (this.phase === 'racing') {
-      const stuck = (car.up.y < 0.25 && car.speed < 3) || (car.grounded === 0 && car.speed < 0.5);
-      this.stuckT = stuck ? this.stuckT + dt : 0;
+      const flipped = (car.up.y < 0.25 && car.speed < 3) || (car.grounded === 0 && car.speed < 0.5);
+      const wedged = car.speed < 1 && car.controls.throttle > 0.5;
+      this.stuckT = flipped ? this.stuckT + dt : wedged ? this.stuckT + dt * 0.75 : 0;
       if (this.stuckT > 2.2) this.recover();
     }
     this.syncCarVisual(dt);

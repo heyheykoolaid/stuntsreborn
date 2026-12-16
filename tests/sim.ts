@@ -11,7 +11,7 @@ const mats: any = new Proxy({}, { get: () => new THREE.MeshBasicMaterial() });
 const only = process.argv[2];
 const carIds = (process.argv[3] ?? 'vela').split(',');
 for (const trk of CAREER) { const t = trk;
-  if (only && only !== 'all' && t.id !== only) continue;
+  if (only && only !== 'all' && !only.split(',').includes(t.id)) continue;
   const built = buildTrack(t, mats, { shadows: false });
   const v = built.validation;
   console.log(`\n== ${t.id} ${t.name}: ok=${v.ok} errors=${JSON.stringify(v.errors)} warn=${JSON.stringify(v.warnings)} routeLen=${v.route?.length.toFixed(0)} gates=${v.route?.gates.length}`);
