@@ -6,6 +6,7 @@ import { VEHICLES, VEHICLE_MAP } from '../src/vehicle/VehicleDefs';
 import { RaceLogic } from '../src/race/RaceLogic';
 import { Autopilot } from '../src/race/Autopilot';
 import { getPiece } from '../src/track/PieceLibrary';
+import { StuntTracker } from '../src/race/StuntTracker';
 
 const mats: any = new Proxy({}, { get: () => new THREE.MeshBasicMaterial() });
 const only = process.argv[2];
@@ -23,6 +24,7 @@ for (const trk of CAREER) { const t = trk;
     race.reset(car);
     race.running = true;
     const ap = new Autopilot(v.route);
+    const tr = new StuntTracker(); tr.reset(v.route);
     const dt = 1 / 240;
     let recoveries = 0, lastProgT = 0, lastMax = 0, minUpY = 1, crashes = 0, landings = 0;
     const log: string[] = [];
@@ -30,7 +32,8 @@ for (const trk of CAREER) { const t = trk;
     for (; tt < 300 && !race.finished; tt += dt) {
       ap.drive(car, car.controls);
       car.step(dt);
-      if (car.events.crash > 0.3) crashes++;
+      tr.update(car, dt);
+      if (car.events.crash > 0.3) { crashes++; tr.hit(); }
       if (car.events.landing > 0) landings++;
       car.events.crash = 0; car.events.landing = 0;
       const ev = race.update(car, dt);
@@ -40,12 +43,13 @@ for (const trk of CAREER) { const t = trk;
       if (tt - lastProgT > 14) {
         const rp = v.route.pieces[Math.min(race.maxRouteIdx + 1, v.route.pieces.length - 1)];
         log.push(`STUCK near ${trk.pieces[rp.index].type} (route ${race.maxRouteIdx}) pos=${car.pos.toArray().map(n=>n.toFixed(1))} spd=${car.speed.toFixed(1)}`);
-        race.recover(car, tt); ap.idx = 0; recoveries++; lastProgT = tt;
+        race.recover(car, tt); tr.recovered(race.maxRouteIdx); ap.idx = 0; recoveries++; lastProgT = tt;
         if (recoveries > 12) break;
       }
       if (car.pos.y < -5 || !isFinite(car.pos.x)) { log.push('FELL/NaN ' + car.pos.toArray()); break; }
     }
     console.log(`  [${cid}] finished=${race.finished} time=${race.time.toFixed(2)} recov=${recoveries} crashes=${crashes} landings=${landings} minUpY=${minUpY.toFixed(2)} route=${race.maxRouteIdx}/${v.route.pieces.length-1}`);
-    console.log('   ', log.join(' | '));
+    const st = tr.finalize(race.maxRouteIdx, race.finished);
+    console.log(`    stats air=${st.airTotal.toFixed(1)}s longestJump=${st.longestJump.toFixed(0)}m inverted=${st.inverted.toFixed(1)}s hits=${st.wallHits} top=${(st.topSpeed*3.6).toFixed(0)}kmh stunts=${st.stuntsCleared}/${st.stuntsTotal}`);
   }
 }

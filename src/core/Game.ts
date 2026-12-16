@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { EnvironmentSystem, THEMES, trackMaterials } from '../env/Environment';
 import { BuiltTrack, buildTrack } from '../track/TrackBuilder';
-import { TrackData, medalsFor, trackKey } from '../track/TrackTypes';
+import { EnvId, TrackData, medalsFor, trackKey } from '../track/TrackTypes';
 import { pieceOccWorld, Route } from '../track/TrackValidator';
 import { CAREER, CAREER_MAP } from '../track/DefaultTracks';
 import { VehiclePhysics } from '../vehicle/VehiclePhysics';
@@ -18,6 +18,8 @@ import { AudioManager } from '../audio/AudioManager';
 import { Particles, SkidMarks } from '../fx/Particles';
 import { RaceLogic, RaceEvent } from '../race/RaceLogic';
 import { Autopilot } from '../race/Autopilot';
+import { StuntTracker, RunStats } from '../race/StuntTracker';
+import { StuntChallenge, challengeResult, GoalState } from '../race/Challenges';
 import { Recorder, Playback, newFrame, ReplayFrame } from '../replay/Replay';
 import { Profile, Save, Settings, StoredReplay } from './Save';
 import { SURF_GROUND, SURF_STUNT } from '../track/Geo';
@@ -32,18 +34,12 @@ export interface Session {
   challenge?: StuntChallenge;
   champ?: { queue: TrackData[]; results: { track: TrackData; time: number }[] };
 }
-export interface StuntChallenge { id: string; track: string; name: string; desc: string; limit: number }
-export const STUNT_CHALLENGES: StuntChallenge[] = [
-  { id: 's1', track: 'c2', name: 'Clean Loop', desc: 'Finish Stunt Park without a single recovery, under 40 s.', limit: 40 },
-  { id: 's2', track: 'c3', name: 'Leap of Faith', desc: 'Canyon Leap, zero recoveries, under 62 s. Every jump counts.', limit: 62 },
-  { id: 's3', track: 'c4', name: 'Upside Down', desc: 'Alpine Spiral flawlessly — barrel roll and corkscrew included — under 66 s.', limit: 66 },
-  { id: 's4', track: 'c5', name: 'Gauntlet Master', desc: 'Run the Neon Gauntlet clean in under 95 s.', limit: 95 },
-];
+export { STUNT_CHALLENGES } from '../race/Challenges';
 
 export interface ResultInfo {
   time: number; pb: boolean; prevBest: number | null; medal: 'gold' | 'silver' | 'bronze' | null;
   medals: { gold: number; silver: number; bronze: number } | null; splits: number[]; recoveries: number;
-  unlocks: string[]; challengeOk?: boolean; authorSet?: boolean; champ?: Session['champ'];
+  unlocks: string[]; challengeOk?: boolean; challengeGoals?: GoalState[]; authorSet?: boolean; champ?: Session['champ']; stats: RunStats; envUnlocks: string[];
 }
 
 const FIXED = 1 / 240;
@@ -76,6 +72,7 @@ export class Game {
   paused = false;
   recoveries = 0;
   recorder = new Recorder();
+  tracker = new StuntTracker();
   demo: Autopilot | null = null;
   replay: { play: Playback; t: number; speed: number; paused: boolean; meta: Partial<StoredReplay>; spin: number } | null = null;
   lastResult: ResultInfo | null = null;
@@ -149,6 +146,13 @@ export class Game {
     const got = this.profile.medals[v.unlock.needs.track];
     return !!got && MEDAL_RANK[got] >= MEDAL_RANK[v.unlock.needs.medal];
   }
+  /** Environments available in the editor: the two starters + any reached in the career. */
+  unlockedEnvs(): EnvId[] {
+    const out = new Set<EnvId>(['classic', 'facility']);
+    CAREER.forEach((t, i) => { if (this.careerUnlocked(i)) out.add(t.environment); });
+    return [...out];
+  }
+
   careerUnlocked(i: number) {
     if (i === 0) return true;
     return !!this.profile.medals[CAREER[i - 1].id];
@@ -293,6 +297,7 @@ export class Game {
     if (!this.race || !this.car) return;
     this.race.reset(this.car);
     this.recorder.reset();
+    this.tracker.reset(this.race.route);
     this.recoveries = 0;
     this.stuckT = 0;
     this.paused = false;
@@ -314,6 +319,7 @@ export class Game {
   recover() {
     if (!this.race || !this.car || this.phase === 'finished') return;
     if (this.phase === 'countdown') return;
+    this.tracker.recovered(this.race.maxRouteIdx);
     const s = this.race.recover(this.car, this.time);
     this.recoveries++;
     this.stuckT = 0;
@@ -380,7 +386,9 @@ export class Game {
     let medal: ResultInfo['medal'] = null;
     if (medals) medal = time <= medals.gold ? 'gold' : time <= medals.silver ? 'silver' : time <= medals.bronze ? 'bronze' : null;
     const unlocksBefore = VEHICLES.filter((v) => this.isUnlocked(v)).map((v) => v.id);
-    const result: ResultInfo = { time, pb, prevBest: prev, medal, medals, splits: this.race!.splits.slice(), recoveries: this.recoveries, unlocks: [] };
+    const stats = { ...this.tracker.finalize(this.race!.maxRouteIdx, true) };
+    const envBefore = this.unlockedEnvs();
+    const result: ResultInfo = { time, pb, prevBest: prev, medal, medals, splits: this.race!.splits.slice(), recoveries: this.recoveries, unlocks: [], stats, envUnlocks: [] };
     this.recorder.push(0, this.car!.pos, this.car!.quat, this.car!.steerAngle, this.car!.speed, this.car!.rpm, true);
     if (s.mode !== 'free') {
       if (pb) {
@@ -396,8 +404,9 @@ export class Game {
         if (!best || time < best) this.profile.finished[track.id] = time;
       }
       if (s.mode === 'stunt' && s.challenge) {
-        result.challengeOk = this.recoveries === 0 && time <= s.challenge.limit;
-        if (result.challengeOk) this.profile.finished['stunt:' + s.challenge.id] = time;
+        const cr = challengeResult(s.challenge, stats, this.recoveries, time);
+        result.challengeOk = cr.ok; result.challengeGoals = cr.states;
+        if (cr.ok) { const best = this.profile.finished['stunt:' + s.challenge.id]; if (!best || time < best) this.profile.finished['stunt:' + s.challenge.id] = time; }
       }
       if (s.mode === 'test') {
         if (!track.authorTime || time < track.authorTime) { track.authorTime = Math.round(time * 1000) / 1000; result.authorSet = true; this.editor.onAuthorTime(track.authorTime); }
@@ -409,6 +418,7 @@ export class Game {
       this.saveProfile();
       const after = VEHICLES.filter((v) => this.isUnlocked(v)).map((v) => v.id);
       result.unlocks = after.filter((id) => !unlocksBefore.includes(id)).map((id) => VEHICLE_MAP[id].name);
+      result.envUnlocks = this.unlockedEnvs().filter((e) => !envBefore.includes(e)).map((e) => THEMES[e].name);
     }
     this.lastResult = result;
     this.audio.finish(pb);
@@ -607,7 +617,7 @@ export class Game {
       car.step(FIXED);
       const evs = race.update(car, FIXED);
       for (const e of evs) this.onRaceEvent(e);
-      if (this.phase === 'racing') this.recorder.push(FIXED, car.pos, car.quat, car.steerAngle, car.speed, car.rpm);
+      if (this.phase === 'racing') { this.recorder.push(FIXED, car.pos, car.quat, car.steerAngle, car.speed, car.rpm); this.tracker.update(car, FIXED); }
       this.acc -= FIXED; steps++;
     }
     if (this.ghost) {
@@ -709,6 +719,11 @@ export class Game {
       this.cam.addShake(ev.landing * 0.5);
     }
     if (ev.crash > 0) {
+      if (ev.crash > 0.3 && this.state === 'race' && this.phase === 'racing') {
+        this.tracker.hit();
+        const ch = this.session?.challenge;
+        if (ch?.goals.some((g) => g.kind === 'hits' && this.tracker.stats.wallHits === g.v + 1)) this.ui.flash('Challenge failed — too many impacts', 'bad');
+      }
       this.particles.burst(ev.crashPos, ev.crash);
       this.audio.crash(ev.crash);
       this.cam.addShake(ev.crash * 0.8);

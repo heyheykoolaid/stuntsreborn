@@ -574,7 +574,7 @@ export class Editor {
       <div class="edTop">
         <span class="title">TRACK EDITOR</span>
         <input id="edName" value="${esc(t.name)}" maxlength="40" title="Track name">
-        <select id="edEnv" title="Environment">${THEME_LIST.map((th) => `<option value="${th.id}" ${th.id === t.environment ? 'selected' : ''}>${th.name}</option>`).join('')}</select>
+        <select id="edEnv" title="Environment — more unlock as you progress the career">${THEME_LIST.map((th) => { const open = this.game.unlockedEnvs().includes(th.id) || th.id === t.environment; return `<option value="${th.id}" ${th.id === t.environment ? 'selected' : ''} ${open ? '' : 'disabled'}>${open ? '' : '🔒 '}${th.name}</option>`; }).join('')}</select>
         <button class="ibtn" data-e="new" title="New track">＋ New</button>
         <button class="ibtn" data-e="load" title="Load">📂 Load</button>
         <button class="ibtn" data-e="save" title="Save (Ctrl+S)">💾 Save</button>

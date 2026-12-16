@@ -1,6 +1,6 @@
 /** UIManager — DOM menus, HUD, pause/results modals, replay controls. */
-import type { Game, ResultInfo, SessionMode, StuntChallenge } from '../core/Game';
-import { STUNT_CHALLENGES } from '../core/Game';
+import type { Game, ResultInfo, SessionMode } from '../core/Game';
+import { STUNT_CHALLENGES, StuntChallenge, goalState, goalLabel } from '../race/Challenges';
 import { CAREER, CAREER_MAP } from '../track/DefaultTracks';
 import { THEMES, THEME_LIST } from '../env/Environment';
 import { TrackData, medalsFor, trackKey } from '../track/TrackTypes';
@@ -134,7 +134,7 @@ export class UI {
     this.menuStack.push(() => this.showCareer());
     const g = this.game;
     const unlockedCount = CAREER.filter((_, i) => g.careerUnlocked(i)).length;
-    const cards = CAREER.map((t, i) => {
+    const card = (t: TrackData, i: number) => {
       const unlocked = g.careerUnlocked(i);
       const th = THEMES[t.environment];
       const pb = Save.bestTime(trackKey(t));
@@ -146,10 +146,14 @@ export class UI {
         ${this.medalPills(t.id, medalsFor(t), g.profile.medals[t.id])}
         <div class="meta"><span>PB ${formatTime(pb)}</span>${unlocksCar ? `<span>Unlocks: ${unlocksCar}</span>` : ''}${unlocked ? '' : '<span>🔒 Earn a medal on the previous track</span>'}</div>
       </div>`;
-    }).join('');
+    };
+    const tiers: [string, string, number, number][] = [['Rookie', 'Jumps, ramps and your first loop', 0, 4], ['Pro', 'Big gaps, wall rides and inversions', 4, 8], ['Legend', 'Everything, all at once', 8, 12]];
+    const medalsWon = CAREER.filter((t) => g.profile.medals[t.id]).length;
+    const golds = CAREER.filter((t) => g.profile.medals[t.id] === 'gold').length;
+    const cards = tiers.map(([name, sub, a, b]) => `<div class="section">${name} <span style="text-transform:none;letter-spacing:0;font-family:var(--body);font-style:normal">— ${sub}</span></div><div class="cards">${CAREER.slice(a, b).map((t, k) => card(t, a + k)).join('')}</div>`).join('');
     this.mount(this.screen, `<div class="screen dim page">
-      ${this.head('Stunt Tour', 'Bronze unlocks the next track. Medals unlock cars.')}
-      <div class="cards">${cards}</div>
+      ${this.head('Stunt Tour', `${medalsWon}/${CAREER.length} medals · ${golds} gold · bronze unlocks the next track, medals unlock cars, new worlds unlock in the editor`)}
+      ${cards}
       <div class="section">Championship</div>
       <div class="row"><button class="btn primary" data-a="champ" ${unlockedCount < 2 ? 'disabled' : ''}><span>Start Championship — ${unlockedCount} rounds</span></button>
       <span style="color:var(--dim);font-size:13px">Every unlocked tour track back-to-back; cumulative time decides your trophy.${unlockedCount < 2 ? ' Unlock 2 tracks first.' : ''}</span></div>
@@ -207,15 +211,21 @@ export class UI {
       const t = CAREER_MAP[c.track];
       const th = THEMES[t.environment];
       const done = g.profile.finished['stunt:' + c.id];
-      return `<div class="card" data-a="play" data-i="${i}">
+      const open = g.careerUnlocked(CAREER.indexOf(t));
+      const goals = c.goals.map(goalLabel);
+      return `<div class="card ${open ? '' : 'locked'}" data-a="${open ? 'play' : 'locked'}" data-i="${i}">
         <div class="swatch" style="background:linear-gradient(90deg, ${th.accent}, ${th.skyTop})"></div>
+        <div class="num">${i + 1}</div>
         <div class="env">${esc(t.name)}</div><h3>${esc(c.name)}</h3>
         <div class="meta" style="color:var(--text)">${esc(c.desc)}</div>
-        <div class="meta"><span>Target ${formatTime(c.limit)}</span>${done ? `<span style="color:var(--ok)">★ Completed — ${formatTime(done)}</span>` : '<span>Not completed</span>'}</div>
+        <div class="meta">${goals.map((x) => `<span>◆ ${esc(x)}</span>`).join('')}</div>
+        <div class="meta">${!open ? '<span>🔒 Reach this track in the career</span>' : done ? `<span style="color:var(--ok)">★ Completed — ${formatTime(done)}</span>` : `<span>${esc(c.hint ?? 'Not completed')}</span>`}</div>
       </div>`;
     }).join('');
-    this.mount(this.screen, `<div class="screen dim page">${this.head('Stunt Challenges', 'One run, no recoveries. Make every stunt count.')}<div class="cards">${cards}</div></div>`, {
+    const doneN = STUNT_CHALLENGES.filter((c) => g.profile.finished['stunt:' + c.id]).length;
+    this.mount(this.screen, `<div class="screen dim page">${this.head('Stunt Challenges', `${doneN} / ${STUNT_CHALLENGES.length} complete · unlock more by progressing the career`)}<div class="cards">${cards}</div></div>`, {
       back: () => this.back(),
+      locked: () => { g.audio.error(); this.toast('Locked'); },
       play: (el) => { const c = STUNT_CHALLENGES[+el.dataset.i!]; g.startSession({ mode: 'stunt', track: CAREER_MAP[c.track], challenge: c }); },
     });
   }
@@ -312,7 +322,7 @@ export class UI {
     const s = g.session!;
     const free = s.mode === 'free';
     const gates = g.route?.gates.length ?? 1;
-    const objective = s.mode === 'stunt' ? `${s.challenge!.name}: no recoveries, under ${formatTime(s.challenge!.limit)}`
+    const objective = s.mode === 'stunt' ? `${s.challenge!.name}: ${s.challenge!.desc}`
       : s.mode === 'free' ? 'Free drive — explore the track'
       : s.mode === 'test' ? 'Test drive — Esc to return to the editor'
       : s.mode === 'championship' ? `Championship round ${s.champ!.results.length + 1} of ${s.champ!.results.length + s.champ!.queue.length + 1}`
@@ -321,7 +331,7 @@ export class UI {
       <div class="tl">${free ? '<div class="time">FREE DRIVE</div>' : `<div class="time" id="hTime">0:00.000</div>
         <div class="best" id="hBest"></div>
         <div class="cps">${Array.from({ length: gates }, (_, i) => `<i class="${i === gates - 1 ? 'fin' : ''}" id="hcp${i}"></i>`).join('')}</div>`}</div>
-      <div class="tr"><div class="pos" id="hPos"></div><div class="obj">${esc(s.track.name)}<br>${esc(objective)}</div></div>
+      <div class="tr"><div class="pos" id="hPos"></div><div class="obj">${esc(s.track.name)}<br>${esc(objective)}<div id="hGoals"></div></div></div>
       <div class="br"><div class="speed"><span id="hSpd">0</span> <span class="unit">km/h</span></div>
         <div class="gearRow"><div class="rpm"><i id="hRpm" style="width:0%"></i></div><div class="gear" id="hGear">1</div></div></div>
       <div class="bl">R recover · Backspace restart · C camera · Esc pause</div>
@@ -350,6 +360,12 @@ export class UI {
       const gi = this.nearestRouteDist(gp), pi = this.nearestRouteDist(car.pos);
       pos.textContent = pi >= gi ? 'P1 / 2' : 'P2 / 2';
     } else pos.textContent = '';
+    const goalsEl = $('hGoals');
+    if (goalsEl && g.session?.challenge) {
+      const st = g.tracker.finalize(race.maxRouteIdx, false);
+      const html = g.session.challenge.goals.map((x) => { const gs = goalState(x, st, g.recoveries, race.time, false); return `<div style="color:${gs.failed ? 'var(--bad)' : gs.ok ? 'var(--ok)' : '#fff'}">${gs.ok ? '✓' : gs.failed ? '✗' : '◆'} ${esc(gs.text)}</div>`; }).join('');
+      if (goalsEl.innerHTML !== html) goalsEl.innerHTML = html;
+    }
     const warn = $('hWarn')!;
     let msg = '';
     if (g.phase === 'racing') {
@@ -430,7 +446,11 @@ export class UI {
     const nextCareer = s.mode === 'career' ? CAREER[CAREER.findIndex((t) => t.id === s.track.id) + 1] : undefined;
     const nextUnlocked = nextCareer && g.careerUnlocked(CAREER.indexOf(nextCareer));
     let extra = '';
-    if (s.mode === 'stunt') extra = r.challengeOk ? '<div class="unlock" style="border-color:var(--ok)">★ Challenge complete!</div>' : `<div class="unlock" style="border-color:var(--bad)">Challenge failed — ${r.recoveries ? `${r.recoveries} recover${r.recoveries > 1 ? 'ies' : 'y'} used` : 'too slow'}.</div>`;
+    if (s.mode === 'stunt') extra = `<div class="unlock" style="border-color:var(--${r.challengeOk ? 'ok' : 'bad'})">${r.challengeOk ? '★ Challenge complete!' : 'Challenge not met'}${(r.challengeGoals ?? []).map((x) => `<div>${x.ok ? '✓' : '✗'} ${esc(x.text)}</div>`).join('')}</div>`;
+    const st = r.stats;
+    const statsHtml = `<table><tr><td>Airtime</td><td class="v">${st.airTotal.toFixed(1)} s</td><td>Longest jump</td><td class="v">${Math.round(st.longestJump)} m</td></tr>
+      <tr><td>Top speed</td><td class="v">${Math.round(st.topSpeed * 3.6)} km/h</td><td>Upside down</td><td class="v">${st.inverted.toFixed(1)} s</td></tr>
+      <tr><td>Stunts cleared</td><td class="v">${st.stuntsCleared} / ${st.stuntsTotal}</td><td>Impacts</td><td class="v">${st.wallHits}</td></tr></table>`;
     if (r.authorSet) extra += `<div class="unlock">Author time set: ${formatTime(r.time)} — medal times now derive from it.</div>`;
     let champHtml = '';
     if (s.mode === 'championship' && r.champ) {
@@ -449,7 +469,9 @@ export class UI {
       ${m ? `<div class="medalBig"><div class="disc" style="background:${medalColor};${r.medal ? '' : 'border:2px dashed var(--line)'}"></div>${r.medal ? r.medal + ' medal' : 'No medal'}</div>
         <table><tr><td>Gold</td><td class="v">${formatTime(m.gold)}</td><td>Silver</td><td class="v">${formatTime(m.silver)}</td><td>Bronze</td><td class="v">${formatTime(m.bronze)}</td></tr></table>` : ''}
       <table>${r.splits.slice(0, -1).map((t, i) => `<tr><td>Checkpoint ${i + 1}</td><td class="v">${formatTime(t)}</td></tr>`).join('')}<tr><td>Recoveries</td><td class="v">${r.recoveries}</td></tr></table>
+      ${statsHtml}
       ${r.unlocks.map((u) => `<div class="unlock">🔓 New car unlocked: <b>${esc(u)}</b></div>`).join('')}
+      ${r.envUnlocks.map((u) => `<div class="unlock">🔓 New editor environment: <b>${esc(u)}</b></div>`).join('')}
       ${extra}${champHtml}
       <div class="row" style="margin-top:8px">
         ${s.mode === 'championship' && r.champ && r.champ.queue.length ? '<button class="btn primary" data-a="nextRound"><span>Next round →</span></button>' : '<button class="btn primary" data-a="retry"><span>Retry</span></button>'}
