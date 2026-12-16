@@ -1,6 +1,11 @@
 # STUNTS: REBORN — Project State
 
-_Last updated: 2026-12-16 · Milestone: **Vertical slice (Phase 1–3 complete, Phase 4–5 partially)**_
+_Last updated: 2026-12-16 · Milestone: **Phase 4 content pass (v0.2)** — Phases 1–4 complete, Phase 5 partial_
+
+## Changelog
+
+- **v0.2** — Phase 4: career expanded to 12 tracks in 3 tiers (Rookie / Pro / Legend); Industrial Zone environment (7 of 7); StuntTracker run statistics (airtime, longest jump, inversion, impacts, top speed, stunts cleared) shown on every results screen; 11 objective-based Stunt Challenges with live HUD progress, unlocked by career progress; editor environments unlock through the career; recovery respawns with run-up speed when a jump/loop/etc. is close ahead on a straight; auto-recovery when wedged at full throttle; sharper steering response (playtest feedback: "a little lazy"); faster stunt-alignment tracking.
+- **v0.1** — Vertical slice.
 
 Review this file and the codebase before adding features. Do not recreate, replace or simplify working systems — extend them.
 
@@ -50,11 +55,13 @@ src/
   vehicle/VehiclePhysics.ts  VehiclePhysics: rigid body, ray-cast suspension, tyre model, stunt adhesion, air control, body collision
   vehicle/CarModel.ts     Procedural car meshes (extruded profiles per body style)
   camera/CameraController.ts  chase / far chase / hood / cockpit / cinematic
-  race/RaceLogic.ts       RaceManager rules: spawn, gates, timing, recovery snapshots (presentation-free)
+  race/RaceLogic.ts       RaceManager rules: spawn, gates, timing, recovery snapshots + run-up speed (presentation-free)
+  race/StuntTracker.ts    per-run stats (airtime, jumps, inversion, impacts, speed, stunts cleared)
+  race/Challenges.ts      Stunt Challenge definitions, goal evaluation, labels
   race/Autopilot.ts       Route follower (menu attract mode + automated tests)
   replay/Replay.ts        ReplayManager/GhostSystem: 30 Hz transform recording, interpolated playback
   audio/AudioManager.ts   All-synthesised WebAudio: engine, squeal, wind, impacts, UI, music sequencer
-  env/Environment.ts      EnvironmentSystem: 6 themes (sky shader, fog, lights, ground, scenery, track materials, env map)
+  env/Environment.ts      EnvironmentSystem: 7 themes (sky shader, fog, lights, ground, scenery, track materials, env map)
   env/Textures.ts         Procedural canvas textures
   fx/Particles.ts         Smoke/dust/sparks particles + skid marks
   ui/UI.ts, styles.css    UIManager: menus, HUD, pause, results, replay controls
@@ -90,7 +97,11 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 
 **Track editor** — orbit/pan/zoom camera + WASD, categorised palette with rendered thumbnails, grid placement, rotate, level up/down, smart snapping to open ends (green arrow = route head), select/move (nudge)/rotate/re-level selected, erase, duplicate/eyedropper, undo/redo (200), live validation (overlaps, unknown pieces, start count, route completeness, stray pieces, checkpoint tips) with red overlays, overview, environment selector, name, save/load (local), delete, export (download + copyable JSON), import (file or paste, with migration/validation), copy tour tracks, autosaved draft, **instant test drive** with state preserved, author time → medals.
 
-**Modes** — Quick Play, Career (5 tracks, bronze unlocks next, medals, car unlocks), Championship (unlocked tour tracks back to back, cumulative time, trophy vs gold par), Time Trial (PBs + ghost), Stunt Challenges (4: no recoveries + time target), Free Drive, Track Editor test drives.
+**Modes** — Quick Play, Career (12 tracks in Rookie/Pro/Legend tiers, bronze unlocks next, medals, car unlocks, environment unlocks), Championship (unlocked tour tracks back to back, cumulative time, trophy vs gold par), Time Trial (PBs + ghost), Stunt Challenges (11, objective-based: clean runs, airtime, long jump, inversion, max impacts, top speed, clear-every-stunt, time limits; live HUD progress; unlocked with the career), Free Drive, Track Editor test drives.
+
+**Career order** — First Gear, Ramp School, Stunt Park, Harbour Run · Canyon Leap, Steel Works, Alpine Spiral, Sunset Cliffs · Twin Loops, Neon Gauntlet, Mesa Madness, Reborn. Ids (c1…c12) are not in play order; order is the CAREER array. Medal times come from autopilot runs (gold ≈ 0.96× autopilot).
+
+**Recovery** — respawn at the last safe piece entry; repeated presses go further back; if a speed-critical piece (`PieceDef.minSpeed`: jumps, loop, corkscrew, barrel roll, wall rides) starts within 160 m on a near-straight run-up, the car respawns carrying that speed (+6%).
 
 **Race flow** — 3-2-1-GO countdown (engine revs on the line), timer, ordered checkpoints with ghost split deltas, finish banner + results (medal, PB, splits, recoveries, unlocks), restart (Backspace), recovery (R; repeated presses step further back; respawn keeps entry speed), pause menu, position vs ghost.
 
@@ -98,7 +109,7 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 
 **Replays & ghosts** — record every run; watch with play/pause, 0.25–2× speed, scrubbing, camera cycling; save up to 12 replays; replay browser; PB ghost per track.
 
-**Environments (6)** — Classic Test World, Test Facility, Desert Canyon, Alpine Summit, Coastal Circuit, Neon Future. Each with sky shader, fog, lighting, ground texture, distant ring, scattered scenery, themed track materials (neon has emissive road lines), reflection probe.
+**Environments (7)** — Classic Test World, Test Facility, Desert Canyon, Alpine Summit, Coastal Circuit, Industrial Zone, Neon Future. Classic and Facility are always available in the editor; the rest unlock when their first career track is reached. Each with sky shader, fog, lighting, ground texture, distant ring, scattered scenery, themed track materials (neon has emissive road lines), reflection probe.
 
 **Audio** — synthesised layered engine responsive to rpm/throttle, gear-shift blips, tyre squeal, wind (louder airborne), landing thumps, crashes, scrapes, checkpoint/countdown/finish cues, UI clicks, generative menu/race music; volume sliders.
 
@@ -109,8 +120,7 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 ## 5. Incomplete / not yet implemented
 
 - **Terrain editing** in the editor (ground is flat; elevated pieces get pillars).
-- **Industrial Zone** environment (6 of the 7 briefed environments exist).
-- **Unlockable environments / track components / cosmetic accessories** — only cars unlock today; all environments and pieces are available.
+- **Unlockable track components / cosmetic accessories / paints** — cars and editor environments unlock; pieces, paints and wheels are all available from the start.
 - **Half loop**, standalone landing platforms, sudden-drop piece (big jumps + steep drops cover some of this).
 - **Vehicle damage** is feedback only (sparks, sound, shake, an internal damage value) — no visual deformation.
 - **Track sharing** is file/JSON based (no online sharing).
@@ -120,7 +130,9 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 
 ## 6. Known issues
 
-- Neon Gauntlet's elevated jump section is hard for the autopilot (1–2 recoveries); medal times there are provisional.
+- Neon Gauntlet and Reborn still cost the autopilot 1–2 recoveries; their medal times are provisional.
+- Challenge targets are set just above autopilot results; untested by humans — tune after playtesting.
+- Wall-hit counting includes hard body landings (any chassis impact > ~8 m/s).
 - Heavy cars (Bruiser, Regent) may lack the speed for some big jumps — intended trade-off, but worth tuning.
 - Very fast entries into tight stunt pieces can still unsettle the car; tuning constants are in `VehiclePhysics.step()` (adhesion, magnet, alignment gains).
 - The wall-ride exit can catch a car that slides down slowly (no inner barrier by design).
@@ -129,13 +141,10 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 
 ## 7. Next priorities
 
-1. Playtest tuning pass with a human driver: steering feel, air control strength, medal times.
-2. Terrain editing (height brush on a coarse grid) + piece placement on terrain.
-3. Industrial Zone environment; environment unlocks in career.
-4. More career tracks (aim 12–15) and more stunt challenges with stunt-specific objectives (e.g. land a jump on a target pad).
-5. Visual damage (panel dents/loose parts), skidmark fade, headlights at night.
-6. Per-piece incremental editor rebuild; piece multi-select & area copy.
-7. Replay free-cam and cinematic auto-director.
+1. Playtest the new career and challenges; tune medal times and challenge targets.
+2. Phase 5 polish: visual damage, headlights at night, skidmark fade, replay free-cam/auto-director, performance pass, touch controls.
+3. Editor depth: terrain editing, multi-select/area copy, per-piece incremental rebuild, half loop piece.
+4. Cosmetic unlocks (paints/wheels/accessories tied to challenges).
 
 ## 8. Asset requirements
 
