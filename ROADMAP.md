@@ -1,7 +1,7 @@
 # STUNTS: REBORN — Audit & Roadmap
 
 Status tags: **[done+tested]**, **[done, partly tested]**, **[partial]**, **[planned]**.
-Last updated for v0.5.0 (Stage 1 first pass done).
+Last updated for v0.5.1 (Stage 1 first pass done, Stage 2 started).
 
 ## 1. Audit summary (what exists)
 
@@ -26,6 +26,7 @@ Last updated for v0.5.0 (Stage 1 first pass done).
 - Bench was measuring off-road grip (fixed in tests; `CollisionWorld.groundSurf`). **[done+tested]**
 - Regent launched like a coupe despite weighing 1.85 t. **[done+tested]**
 - Bruiser autopilot fails Sunset Cliffs (stuck at route 2/13). Pre-existing; cause not yet found. **[planned]**
+- Regent/Bruiser fail Reborn's wall ride (lose wheel contact at the entry lip). Investigated, not fixed. **[planned]**
 - Wall-hit counter counts hard landings as impacts. **[planned]**
 - Fast cars over-jump Canyon Leap / Steel Works / Mesa Madness (autopilot recoveries). **[planned]**
 
@@ -36,10 +37,10 @@ Last updated for v0.5.0 (Stage 1 first pass done).
 - Replay: timeline, speed control, free camera. **[planned]**
 
 ### 3 — New features, no architecture change
-- Track statistics in the editor (length, elevation, stunt count, estimated lap time) — the route already provides all of it. **[planned]**
-- Track templates (JSON, loaded through the existing import path). **[planned]**
+- Track statistics in the editor (length, climb/drop, stunt count, difficulty, estimated lap time). **[done+tested]** (difficulty rating is a heuristic)
+- Track templates: Circuit, Stunt Playground, Mountain Course, Technical Course. **[done+tested]**. Figure-eight **[planned]**.
 - Copy/paste of a piece range. **[planned]**
-- Clearer invalid-placement explanations. **[planned]**
+- Invalid-placement explanations: the status bar already gives a reason per placement; wording not yet reviewed. **[partial]**
 - Track thumbnails and descriptions in export. **[planned]**
 
 ### 4 — Substantial work

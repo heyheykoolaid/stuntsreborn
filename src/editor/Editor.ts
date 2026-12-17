@@ -8,6 +8,8 @@ import type { Game } from '../core/Game';
 import { CATEGORIES, Category, DIRS, H, PIECES, S, Y0, getPiece } from '../track/PieceLibrary';
 import { PieceInstance, TrackData, emptyTrack, medalsFor, migrateTrack, EnvId } from '../track/TrackTypes';
 import { buildPiece, buildTrack, BuiltTrack } from '../track/TrackBuilder';
+import { TEMPLATES, buildTemplate } from '../track/Templates';
+import { computeTrackStats, STUNT_LABEL } from '../track/TrackStats';
 import { occOverlap, pieceOccWorld, validateTrack, Validation, WorldEnd } from '../track/TrackValidator';
 import { THEMES, THEME_LIST, trackMaterials } from '../env/Environment';
 import { CAREER } from '../track/DefaultTracks';
@@ -538,6 +540,17 @@ export class Editor {
     }
   }
 
+  private templateDialog() {
+    const rows = TEMPLATES.map((t, i) => `<div class="listItem"><div class="grow" data-d="tpl" data-i="${i}"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></div></div>`).join('');
+    this.dialog('Start from a template', `${rows}<div class="row"><button class="btn" data-d="close"><span>Close</span></button></div>`, {
+      tpl: (_r, el) => {
+        const t = TEMPLATES[+el!.dataset.i!];
+        const go = () => { const prev = JSON.stringify(this.track.pieces); this.loadTrack(buildTemplate(t)); this.history.push(prev); }; // loadTrack clears history; keep one undo step back to the old track
+        if (this.track.pieces.length > 1) { this.closeDialog(); this.game.ui.ask(`Replace the current track with “${t.name}”? Undo (Ctrl+Z) can bring it back.`, go, 'Replace'); } else go();
+      },
+    });
+  }
+
   private loadDialog() {
     const custom = Save.customTracks();
     const rows = custom.map((t, i) => `<div class="listItem"><div class="grow" data-d="load" data-i="${i}"><b>${esc(t.name)}</b><small>${THEMES[t.environment]?.name ?? ''} · ${t.pieces.length} pieces</small></div><button class="ibtn" data-d="del" data-i="${i}">Delete</button></div>`).join('');
@@ -576,6 +589,7 @@ export class Editor {
         <input id="edName" value="${esc(t.name)}" maxlength="40" title="Track name">
         <select id="edEnv" title="Environment — more unlock as you progress the career">${THEME_LIST.map((th) => { const open = this.game.unlockedEnvs().includes(th.id) || th.id === t.environment; return `<option value="${th.id}" ${th.id === t.environment ? 'selected' : ''} ${open ? '' : 'disabled'}>${open ? '' : '🔒 '}${th.name}</option>`; }).join('')}</select>
         <button class="ibtn" data-e="new" title="New track">＋ New</button>
+        <button class="ibtn" data-e="templates" title="Start from a template">▦ Templates</button>
         <button class="ibtn" data-e="load" title="Load">📂 Load</button>
         <button class="ibtn" data-e="save" title="Save (Ctrl+S)">💾 Save</button>
         <button class="ibtn" data-e="export">⇪ Export</button>
@@ -596,6 +610,7 @@ export class Editor {
       this.game.audio.click();
       switch (b.dataset.e) {
         case 'new': this.newTrack(); break;
+        case 'templates': this.templateDialog(); break;
         case 'load': this.loadDialog(); break;
         case 'save': this.saveTrack(); break;
         case 'export': this.exportTrack(); break;
@@ -640,6 +655,14 @@ export class Editor {
       v.errors.forEach((e) => msgs.push(`<div class="vmsg err">✕ ${esc(e)}</div>`));
       v.warnings.forEach((w) => msgs.push(`<div class="vmsg warn">! ${esc(w)}</div>`));
     }
+    let statsHtml = 'Route incomplete — no statistics yet.<br>';
+    if (v?.route?.complete) {
+      const st = computeTrackStats(v.route, this.track);
+      const stunts = Object.entries(st.stuntCounts).map(([t, n]) => `${n} ${STUNT_LABEL[t] ?? t}${n > 1 ? 's' : ''}`).join(', ');
+      statsHtml = `Length <b>${Math.round(st.length)} m</b> · climb <b>${Math.round(st.climb)} m</b> · drop <b>${Math.round(st.drop)} m</b><br>
+        Stunts <b>${st.stunts}</b>${stunts ? ` (${esc(stunts)})` : ''} · sharp bends <b>${st.curves}</b><br>
+        Difficulty <b>${'★'.repeat(st.difficulty)}${'☆'.repeat(5 - st.difficulty)} ${st.difficultyName}</b> · est. lap <b>~${Math.floor(Math.round(st.estTime) / 60)}:${String(Math.round(st.estTime) % 60).padStart(2, '0')}</b><br>`;
+    }
     const sel = this.selected != null ? this.track.pieces[this.selected] : null;
     const medals = medalsFor(this.track);
     el.innerHTML = `
@@ -650,7 +673,7 @@ export class Editor {
       ${sel ? `<div class="vmsg">Selected: <b>${esc(getPiece(sel.type).name)}</b> (${sel.x}, ${sel.z}) L${sel.level}<div class="row" style="margin-top:6px"><button class="ibtn" data-s="dup">Use as brush</button><button class="ibtn" data-s="del">Delete</button></div></div>` : ''}
       <h4>Validation</h4>${msgs.join('')}
       <h4>Track</h4>
-      <div class="edHelp">${this.track.pieces.length} pieces · route ${v?.route ? Math.round(v.route.length) + ' m' : '—'} · ${v?.route?.gates.filter((g) => g.kind === 'checkpoint').length ?? 0} checkpoints<br>
+      <div class="edHelp">${this.track.pieces.length} piece${this.track.pieces.length === 1 ? "" : "s"} · ${v?.route?.gates.filter((g) => g.kind === 'checkpoint').length ?? 0} checkpoints<br>${statsHtml}
       Author time: ${this.track.authorTime ? formatTime(this.track.authorTime) : '— (finish a test drive)'}${medals ? `<br>Gold ${formatTime(medals.gold)} · Silver ${formatTime(medals.silver)} · Bronze ${formatTime(medals.bronze)}` : ''}</div>
       <h4>Controls</h4>
       <div class="edHelp"><kbd>LMB</kbd> place / select · <kbd>Alt</kbd>+click pick piece<br><kbd>RMB</kbd> drag orbit · <kbd>MMB</kbd>/<kbd>Shift</kbd>+RMB pan · wheel zoom<br><kbd>WASD</kbd> pan · <kbd>R</kbd> rotate · <kbd>Q</kbd>/<kbd>E</kbd> level<br><kbd>Del</kbd> delete · <kbd>Ctrl+D</kbd> duplicate · arrows nudge<br><kbd>N</kbd> snap · <kbd>F</kbd> overview · <kbd>T</kbd> test drive<br>Green arrow = where the route continues. Hover the cell beyond it to snap.</div>`;

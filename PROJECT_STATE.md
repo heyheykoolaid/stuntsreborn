@@ -4,6 +4,11 @@ _Last updated: 2026-12-17 · Milestone: **v0.4.1 crisp low-poly cars** — all f
 
 ## Changelog
 
+- **v0.5.1** — Stage 2 (editor usability), first pass.
+  - *Tested:* track statistics in the editor Track panel (`src/track/TrackStats.ts`): length, climb/drop, stunts by type, sharp bends, difficulty (1-5 stars) and estimated lap. The lap estimate is a speed-profile model calibrated against autopilot Vela runs (`tests/stats.ts`); it runs 0-25% fast on clean tracks and is shown as "~M:SS". Difficulty is a heuristic (stunt weight + bends + length + climb), not a measured value.
+  - *Tested:* editor templates (`src/track/Templates.ts`, `▦ Templates` button): Circuit, Stunt Playground, Mountain Course, Technical Course. Every template validates as a complete route and the autopilot drives each one (`tests/templates.ts`; Mountain Course needs 1 recovery). Loading over a non-empty track asks first and is undoable. Blank canvas = the existing New button.
+  - *Not done:* Figure-eight template (needs a crossing at two levels; not attempted yet).
+  - Reborn heavy-car failure investigated: the Regent arrives at the wall ride off-line, loses wheel contact on the entry lip, and the autopilot then saturates steering; the Vela rides the same wall at the same speed. Limiting autopilot steering on stunt surfaces did NOT fix it (reverted). Cause is in wall-ride entry physics for tall/heavy cars; still open.
 - **v0.5.0** — Stage 1 (driving & stunt feel), first pass. See ROADMAP.md.
   - *Tested:* `tests/bench.ts` — flat-road vehicle bench (0-100/0-160, 400 m, braking, weight transfer, cornering, steering response, high-speed stability, handbrake, landing). `CollisionWorld.groundSurf` lets tests use asphalt instead of off-road terrain.
   - *Tested:* Regent V8 launch retuned (power 330→300 kW, launch cap 9.0→7.0): 0-100 now 4.70 s vs Vela 3.95 s (was 3.80 s, faster than the Vela despite 600 kg more mass).
