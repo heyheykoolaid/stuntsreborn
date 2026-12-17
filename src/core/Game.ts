@@ -320,7 +320,7 @@ export class Game {
     if (!this.race || !this.car) return;
     this.race.reset(this.car);
     this.recorder.reset();
-    this.tracker.reset(this.race.route);
+    this.tracker.reset(this.race.route, this.track ?? undefined);
     this.recoveries = 0;
     this.stuckT = 0;
     this.paused = false;
@@ -669,7 +669,7 @@ export class Game {
       car.step(FIXED);
       const evs = race.update(car, FIXED);
       for (const e of evs) this.onRaceEvent(e);
-      if (this.phase === 'racing') { this.recorder.push(FIXED, car.pos, car.quat, car.steerAngle, car.speed, car.rpm); this.tracker.update(car, FIXED); }
+      if (this.phase === 'racing') { this.recorder.push(FIXED, car.pos, car.quat, car.steerAngle, car.speed, car.rpm); this.tracker.update(car, FIXED, race.curRouteIdx); const notes = this.tracker.drain(); if (notes.length) this.ui.flash(notes.map((n) => n.text).join('  |  '), notes.every((n) => n.good) ? 'ok' : 'bad'); }
       this.acc -= FIXED; steps++;
     }
     if (this.ghost) {

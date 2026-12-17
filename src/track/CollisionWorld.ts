@@ -19,6 +19,8 @@ export class CollisionWorld {
   vPiece: Int32Array = new Int32Array(0);
   vNor: Float32Array = new Float32Array(0);
   groundY = 0;
+  /** surface type reported for the ground plane (tests use SURF_ROAD for a flat road) */
+  groundSurf: number = SURF_GROUND;
   private tri = new THREE.Triangle();
   private bary = new THREE.Vector3();
 
@@ -68,7 +70,7 @@ export class CollisionWorld {
       if (t >= 0 && t <= far && (!best || t < best.dist)) {
         best = out ?? best ?? { dist: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), type: 0, piece: -1 };
         best.dist = t; best.point.copy(origin).addScaledVector(dir, t); best.normal.set(0, 1, 0);
-        best.type = SURF_GROUND; best.piece = -1;
+        best.type = this.groundSurf; best.piece = -1;
       }
     }
     return best;

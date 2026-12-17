@@ -4,6 +4,11 @@ _Last updated: 2026-12-17 · Milestone: **v0.4.1 crisp low-poly cars** — all f
 
 ## Changelog
 
+- **v0.5.0** — Stage 1 (driving & stunt feel), first pass. See ROADMAP.md.
+  - *Tested:* `tests/bench.ts` — flat-road vehicle bench (0-100/0-160, 400 m, braking, weight transfer, cornering, steering response, high-speed stability, handbrake, landing). `CollisionWorld.groundSurf` lets tests use asphalt instead of off-road terrain.
+  - *Tested:* Regent V8 launch retuned (power 330→300 kW, launch cap 9.0→7.0): 0-100 now 4.70 s vs Vela 3.95 s (was 3.80 s, faster than the Vela despite 600 kg more mass).
+  - *Tested (headless + browser):* stunt feedback. HUD callouts on reaching a stunt piece ("Big jump · 124 km/h", or "too slow — needs about N") and on landing jumps over 0.6 s ("83 m · 2.5 s — clean / rough / crash landing"). Results screen gains clean/rough landing counts. Landing grade = tilt of the car off the surface at touchdown (<18° clean, <38° rough). Same-frame messages are joined.
+  - Autopilot regression: 47/48 runs finish (all 12 tracks × Vela, Kestrel, Wraith, Regent). Failure: Regent on Reborn (pre-existing; see known issues).
 - **v0.4.2** — Driver's arms removed. Cockpit view now shows the car's frame: a back-face copy of the painted hull (dark interior trim) renders the inside of the pillars, roof rails and door frames, which were previously culled away from inside. The triangular panel between the windscreen and the side window is now a quarter-light window, so the A-pillar is a slim post instead of a large blind spot.
 - **v0.4.1** — Car exteriors redone in a **crisp low-poly style** after playtest feedback that v0.4's smooth bodies looked worse ("went backwards"). Each car is now a hand-authored list of cross-section stations (nose → tail), each a 9-point half-section (under-tray, rocker, flank, shoulder crease, window sill, side glass, roof edge, roof), mirrored and lofted into a flat-shaded hull with sharp creases. Faces are coloured by role (paint / glass / black trim). Wheel arches are cut by inserting stations around each axle and lifting their lower edge. Lamps, grilles, bumpers, stripes, louvres and wings are placed on the known end faces. Hull and glass are single-sided, so from the cockpit they vanish and only the modelled interior shows. Cockpit eye moved back and up (dash ~0.55 m ahead, gauges in view). Fixed a bug where merged static copies of the needles and steering wheel were drawn alongside the moving ones. Car triangle count roughly halved.
 - **v0.4** — Car models rebuilt (smooth extrusions; superseded by v0.4.1) (`src/vehicle/CarModel.ts`). Exterior: smooth spline side profiles with real wheel-arch cut-outs, sculpted after extrusion (plan-view taper to nose and tail, crowned tops), separate glasshouse with tumblehome (painted roof, tinted glass), clear-coat paint, arch liners, headlamps/indicators/tail lamps placed on the actual body surface, grilles, mirrors, exhausts, plates, wings, lathe-turned tyres with tread texture, rims, brake discs and calipers. Interior: the shell is opened into a cabin tub; dashboard with instrument binnacle, **working speedometer and rev counter** (per-car scale and redline) and gear readout, **steering wheel that turns with the front wheels**, seats with bolsters, centre console and shifter, door cards with trim, headliner, A/B pillars, a **live rear-view mirror** (render-to-texture at 30 Hz, cockpit view only) and a helmeted driver (head hidden in cockpit view). Physics unchanged. Also: GitHub repo + GitHub Pages deploy workflow.
@@ -136,6 +141,9 @@ Gameplay logic (physics, race rules, validation, route, replay data) is independ
 - Touch controls.
 
 ## 6. Known issues
+
+- **Heavy cars can't clear Reborn under autopilot.** Regent and Bruiser stall at route piece 12 (same before and after the v0.5.0 retune). Bruiser also fails Sunset Cliffs (stuck at 2/13). Whether a human can do it is untested.
+- Landing-grade thresholds are first-pass; no human has judged them yet.
 
 - Neon Gauntlet and Reborn still cost the autopilot 1–2 recoveries; their medal times are provisional.
 - Challenge targets are set just above autopilot results; untested by humans — tune after playtesting.

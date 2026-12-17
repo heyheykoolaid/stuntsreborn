@@ -31,6 +31,8 @@ export class RaceLogic {
   nextGate = 0;
   splits: number[] = [];
   maxRouteIdx = 0;
+  /** route piece currently under the car (-1 when off the route) */
+  curRouteIdx = -1;
   snapshots: Snapshot[] = [];
   private lastSnapRoute = -1;
   private prevPos = new THREE.Vector3();
@@ -68,6 +70,7 @@ export class RaceLogic {
 
     // progress along the route via the piece under the wheels
     const ri = this.route.pieces.findIndex((p) => p.index === car.onPiece);
+    this.curRouteIdx = ri;
     if (ri >= 0) {
       if (ri > this.maxRouteIdx && ri <= this.maxRouteIdx + 3) this.maxRouteIdx = ri;
       // recovery snapshot when entering a new route piece in a good state

@@ -63,7 +63,7 @@ export const VEHICLES: VehicleDef[] = [
   {
     id: 'regent', name: 'Regent V8', category: 'Performance Sedan', style: 'sedan',
     blurb: 'Heavy and planted. Unbothered by bumps, reluctant to fly.',
-    mass: 1850, power: 330e3, accel: 9.0, topSpeed: 71, grip: 1.25, rearGrip: 1.0, brake: 19000,
+    mass: 1850, power: 300e3, accel: 7.0, topSpeed: 71, grip: 1.25, rearGrip: 1.0, brake: 19000,
     maxSteer: 0.55, steerFalloff: 0.05, drive: 'AWD', wheelbase: 2.95, track: 1.65, wheelRadius: 0.36,
     length: 5.0, width: 1.95, height: 1.42, suspRest: 0.44, suspFreq: 1.8, suspDamp: 0.45,
     gears: 8, redline: 6800, engineTone: 0.85, defaultPaint: '#2b2f36',

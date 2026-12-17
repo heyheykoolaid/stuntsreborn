@@ -517,7 +517,8 @@ export class UI {
     const st = r.stats;
     const statsHtml = `<table><tr><td>Airtime</td><td class="v">${st.airTotal.toFixed(1)} s</td><td>Longest jump</td><td class="v">${Math.round(st.longestJump)} m</td></tr>
       <tr><td>Top speed</td><td class="v">${Math.round(st.topSpeed * 3.6)} km/h</td><td>Upside down</td><td class="v">${st.inverted.toFixed(1)} s</td></tr>
-      <tr><td>Stunts cleared</td><td class="v">${st.stuntsCleared} / ${st.stuntsTotal}</td><td>Impacts</td><td class="v">${st.wallHits}</td></tr></table>`;
+      <tr><td>Stunts cleared</td><td class="v">${st.stuntsCleared} / ${st.stuntsTotal}</td><td>Impacts</td><td class="v">${st.wallHits}</td></tr>
+      <tr><td>Clean landings</td><td class="v">${st.cleanLandings ?? 0}</td><td>Rough landings</td><td class="v">${st.roughLandings ?? 0}</td></tr></table>`;
     if (r.authorSet) extra += `<div class="unlock">Author time set: ${formatTime(r.time)} — medal times now derive from it.</div>`;
     let champHtml = '';
     if (s.mode === 'championship' && r.champ) {

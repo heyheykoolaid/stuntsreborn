@@ -24,15 +24,16 @@ for (const trk of CAREER) { const t = trk;
     race.reset(car);
     race.running = true;
     const ap = new Autopilot(v.route);
-    const tr = new StuntTracker(); tr.reset(v.route);
+    const tr = new StuntTracker(); tr.reset(v.route, trk);
     const dt = 1 / 240;
     let recoveries = 0, lastProgT = 0, lastMax = 0, minUpY = 1, crashes = 0, landings = 0;
     const log: string[] = [];
+    const notes: string[] = [];
     let tt = 0;
     for (; tt < 300 && !race.finished; tt += dt) {
       ap.drive(car, car.controls);
       car.step(dt);
-      tr.update(car, dt);
+      tr.update(car, dt, race.curRouteIdx); for (const n of tr.drain()) notes.push(`${race.time.toFixed(1)}s ${n.good ? '+' : '-'} ${n.text}`);
       if (car.events.crash > 0.3) { crashes++; tr.hit(); }
       if (car.events.landing > 0) landings++;
       car.events.crash = 0; car.events.landing = 0;
@@ -50,6 +51,8 @@ for (const trk of CAREER) { const t = trk;
     }
     console.log(`  [${cid}] finished=${race.finished} time=${race.time.toFixed(2)} recov=${recoveries} crashes=${crashes} landings=${landings} minUpY=${minUpY.toFixed(2)} route=${race.maxRouteIdx}/${v.route.pieces.length-1}`);
     const st = tr.finalize(race.maxRouteIdx, race.finished);
-    console.log(`    stats air=${st.airTotal.toFixed(1)}s longestJump=${st.longestJump.toFixed(0)}m inverted=${st.inverted.toFixed(1)}s hits=${st.wallHits} top=${(st.topSpeed*3.6).toFixed(0)}kmh stunts=${st.stuntsCleared}/${st.stuntsTotal}`);
+    if (process.env.NOTES) for (const l of log) if (l.startsWith('STUCK')) console.log('      '+l);
+    console.log(`    stats air=${st.airTotal.toFixed(1)}s longestJump=${st.longestJump.toFixed(0)}m inverted=${st.inverted.toFixed(1)}s hits=${st.wallHits} top=${(st.topSpeed*3.6).toFixed(0)}kmh stunts=${st.stuntsCleared}/${st.stuntsTotal} clean=${st.cleanLandings} rough=${st.roughLandings}`);
+    if (process.env.NOTES) for (const n of notes) console.log('      ' + n);
   }
 }
