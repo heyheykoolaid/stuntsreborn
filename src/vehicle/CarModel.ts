@@ -144,7 +144,7 @@ function roleOf(seg: number, a: Ring, b: Ring, canopy: boolean): Role {
   if (seg <= 1) return 'trim';
   const both = a.gh && b.gh, one = a.gh !== b.gh;
   if (canopy && (both || one) && seg >= 5) return 'glass';
-  if (seg === 5) return both ? 'glass' : 'paint';
+  if (seg === 5) return both || one ? 'glass' : 'paint';
   if (seg === 7) return one ? 'glass' : 'paint';
   return 'paint';
 }
@@ -270,6 +270,8 @@ export function buildCar(def: VehicleDef, paintColor?: string, wheelStyle = 'spo
   const hull = buildHull(rings, !!spec.canopy);
   body.add(new THREE.Mesh(hull.paint, paint));
   body.add(new THREE.Mesh(hull.trim, trim));
+  // inside face of the painted shell: pillars, roof rails and door frames stay visible from the cockpit
+  body.add(new THREE.Mesh(hull.paint, new THREE.MeshStandardMaterial({ color: '#25272c', roughness: 0.85, side: THREE.BackSide, flatShading: true })));
   const glassMesh = new THREE.Mesh(hull.glass, glass);
   glassMesh.renderOrder = 2;
   body.add(glassMesh);
@@ -533,12 +535,6 @@ export function buildCar(def: VehicleDef, paintColor?: string, wheelStyle = 'spo
   // driver
   const suit = new THREE.MeshStandardMaterial({ color: '#d63a22', roughness: 0.7, flatShading: true });
   add(new THREE.BoxGeometry(0.38, 0.5, 0.24), suit, eyeX, eyeY - 0.43, eyeZ - 0.14, -0.18);
-  for (const sx of [-1, 1]) {
-    const sh = v3(eyeX + sx * 0.2, eyeY - 0.25, eyeZ - 0.1), hand = v3(eyeX + sx * 0.15, swPos.y + 0.02, swPos.z - 0.03);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, sh.distanceTo(hand), 6).rotateX(Math.PI / 2), suit);
-    arm.position.copy(sh).add(hand).multiplyScalar(0.5); arm.lookAt(hand);
-    body.add(arm);
-  }
   const driverHead = new THREE.Group();
   driverHead.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.135, 1), new THREE.MeshPhysicalMaterial({ color: '#f2f2f2', clearcoat: 1, roughness: 0.3, flatShading: true })));
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.06), new THREE.MeshStandardMaterial({ color: '#101820', metalness: 0.9, roughness: 0.1 }));
