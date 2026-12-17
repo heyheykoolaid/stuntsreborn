@@ -11,7 +11,7 @@ import { pieceOccWorld, Route } from '../track/TrackValidator';
 import { CAREER, CAREER_MAP } from '../track/DefaultTracks';
 import { VehiclePhysics } from '../vehicle/VehiclePhysics';
 import { VEHICLE_MAP, VEHICLES, VehicleDef } from '../vehicle/VehicleDefs';
-import { buildCar, CarVisual, disposeCar, dentCar, repairCar } from '../vehicle/CarModel';
+import { buildCar, CarVisual, disposeCar, dentCar, repairCar, updateCockpit } from '../vehicle/CarModel';
 import { CameraController, CAMERA_NAMES } from '../camera/CameraController';
 import { Input } from './Input';
 import { AudioManager } from '../audio/AudioManager';
@@ -580,6 +580,7 @@ export class Game {
       const focus = this.car ? this.car.pos : new THREE.Vector3();
       this.env.follow(focus);
     }
+    if (this.state !== 'editor') this.renderMirror();
     this.renderer.render(this.scene, renderCam);
   }
 
@@ -775,6 +776,7 @@ export class Game {
       if (i < 2) w.pivot.rotation.y = f.steer;
       w.spin.rotation.x += (f.speed / def.wheelRadius) * dt;
     });
+    updateCockpit(vis, f.steer, f.speed, f.rpm, '·');
   }
 
   private syncCarVisual(dt: number) {
@@ -794,7 +796,37 @@ export class Game {
     const pitch = (car.controls.brake - car.controls.throttle * 0.4) * (car.grounded ? 0.012 : 0);
     vis.body.rotation.x += (pitch - vis.body.rotation.x) * Math.min(1, dt * 6);
     vis.brakeLights.emissiveIntensity = car.controls.brake > 0.05 ? 3 : 0.4;
+    const fwdV = car.vel.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(car.quat));
+    updateCockpit(vis, car.steerAngle, car.speed, car.rpm, fwdV < -0.5 ? 'R' : String(car.gear));
+    if (this.inCockpit()) { vis.body.rotation.set(0, 0, 0); }
   }
+
+  /** True when the player is looking out of the cockpit (driver's head hidden, mirror live). */
+  private inCockpit() {
+    return (this.state === 'race' || this.state === 'replay') && this.cam.mode === 3 && !this.replayDirectorActive();
+  }
+
+  private replayDirectorActive() {
+    return this.state === 'replay' && this.replay?.style === 'free';
+  }
+
+  /** Rear-view mirror: render the scene behind the car into the mirror texture (cockpit view only). */
+  private renderMirror() {
+    const vis = this.carVis;
+    if (!vis) return;
+    const cockpit = this.inCockpit();
+    vis.driverHead.visible = !cockpit;
+    if (!cockpit || !vis.mirror) return;
+    this.mirrorTick = (this.mirrorTick + 1) % 2;
+    if (this.mirrorTick) return; // 30 Hz is plenty for a mirror
+    vis.root.visible = false;
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(vis.mirror.target);
+    this.renderer.render(this.scene, vis.mirror.camera);
+    this.renderer.setRenderTarget(prev);
+    vis.root.visible = true;
+  }
+  private mirrorTick = 0;
 
   private updateCamera(dt: number) {
     const car = this.car, vis = this.carVis;

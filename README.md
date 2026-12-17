@@ -2,7 +2,9 @@
 
 A modern browser stunt-driving game inspired by the 1990 classic *Stunts*: drive impossible tracks, loop the loop, fly off ramps (with no air control, true to the original: the take-off decides the landing), then build your own circuits and test them instantly.
 
-**Play:** open `dist/index.html` in a desktop browser (Chrome/Edge/Firefox), or run `npm run dev`.
+**Play online:** https://heyheykoolaid.github.io/stuntsreborn/
+
+**Play locally:** open `dist/index.html` in a desktop browser (Chrome/Edge/Firefox), or run `npm run dev`.
 
 ## Controls
 
