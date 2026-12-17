@@ -73,7 +73,7 @@ export class CameraController {
       const anchor = (this.mode === 2 ? t.hood : t.cockpit).clone().applyQuaternion(t.quat).add(t.pos);
       cam.position.copy(anchor);
       cam.up.copy(carUp);
-      cam.lookAt(anchor.clone().addScaledVector(fwd, 20).addScaledVector(carUp, this.mode === 3 ? -0.4 : -0.8));
+      cam.lookAt(anchor.clone().addScaledVector(fwd, 20).addScaledVector(carUp, this.mode === 3 ? -1.8 : -0.8));
       fov = (this.mode === 3 ? 72 : 70) + sp * 10;
       this.pos.copy(cam.position); this.look.copy(t.pos);
     } else {
